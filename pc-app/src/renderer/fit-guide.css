@@ -1,0 +1,12 @@
+html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+body {
+  box-sizing: border-box; border: 6px solid #3f74ff;
+  display: grid; place-items: center; font-family: "Segoe UI", system-ui, sans-serif;
+}
+.card {
+  display: grid; gap: 8px; text-align: center; padding: 18px 28px; border-radius: 12px;
+  background: rgba(15, 23, 42, 0.88); color: #fff;
+}
+.card strong { font-size: 30px; }
+.card span { font-size: 24px; }
+.card small { font-size: 16px; color: #a9b4c3; }

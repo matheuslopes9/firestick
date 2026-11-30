@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TV Painel · Entrar</title>
+  <link rel="icon" href="favicon.png">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="system.css">
+</head>
+<body>
+  <main class="login-page">
+    <section class="card login-card" aria-labelledby="login-title">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"><span></span></span>
+        <div class="brand-text">
+          <strong>TV Painel</strong>
+          <span>sala de controle</span>
+        </div>
+      </div>
+      <h1 id="login-title">Configurar pela rede</h1>
+      <p class="lede">Entre com a senha definida no app do PC controlador (aba Sistema).</p>
+      <form id="login-form" class="login-form">
+        <label class="field">
+          <span>Senha</span>
+          <input id="login-password" class="input" type="password" autocomplete="current-password" required autofocus>
+        </label>
+        <button id="login-submit" class="btn primary" type="submit">Entrar</button>
+      </form>
+      <p id="login-message" class="login-message" role="status" aria-live="polite"></p>
+    </section>
+  </main>
+  <script src="login.js"></script>
+</body>
+</html>

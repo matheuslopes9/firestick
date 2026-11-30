@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Banner da tela inicial do Fire TV (320x180). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <path
+        android:fillColor="#0F172A"
+        android:pathData="M0,0h320v180h-320z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#38BDF8"
+        android:strokeWidth="6"
+        android:pathData="M114,40h92a4,4 0 0 1 4,4v56a4,4 0 0 1 -4,4h-92a4,4 0 0 1 -4,-4v-56a4,4 0 0 1 4,-4z" />
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M148,107h24v12h-24zM128,119h64v6h-64z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#22C55E"
+        android:strokeWidth="5"
+        android:strokeLineJoin="round"
+        android:pathData="M120,74h22l8,-16l12,30l8,-14h30" />
+</vector>

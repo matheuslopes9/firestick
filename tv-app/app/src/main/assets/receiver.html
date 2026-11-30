@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Receptor</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+    video { width: 100vw; height: 100vh; object-fit: contain; background: #000; }
+  </style>
+</head>
+<body>
+<video id="screen" autoplay playsinline muted></video>
+<script>
+(function () {
+  'use strict';
+  var ICE_GATHER_TIMEOUT_MS = 3000;
+  var DISCONNECT_GRACE_MS = 5000;
+  var STATS_INTERVAL_MS = 2000;
+
+  var video = document.getElementById('screen');
+  var bridge = window.TvBridge;
+  var pc = null;
+  var graceTimer = null;
+  var statsTimer = null;
+  var lastBytes = 0;
+  var lastTimestamp = 0;
+
+  function report(state) { bridge.onState(state); }
+
+  function stopStats() {
+    if (statsTimer) { clearInterval(statsTimer); statsTimer = null; }
+    lastBytes = 0;
+    lastTimestamp = 0;
+  }
+
+  /** Envia ao app (e dali ao PC) como o vídeo está chegando: fps, codec, decodificador... */
+  function collectStats(conn) {
+    if (conn !== pc) { return; }
+    conn.getStats().then(function (statsReport) {
+      var inbound = null;
+      var codecs = {};
+      var pair = null;
+      statsReport.forEach(function (s) {
+        if (s.type === 'inbound-rtp' && s.kind === 'video') { inbound = s; }
+        else if (s.type === 'codec') { codecs[s.id] = s; }
+        else if (s.type === 'candidate-pair' && s.nominated && s.state === 'succeeded') { pair = s; }
+      });
+      if (!inbound) { return; }
+      var kbps = lastTimestamp ? Math.round((inbound.bytesReceived - lastBytes) * 8 / (inbound.timestamp - lastTimestamp)) : 0;
+      lastBytes = inbound.bytesReceived;
+      lastTimestamp = inbound.timestamp;
+      var codec = codecs[inbound.codecId];
+      bridge.onStats(JSON.stringify({
+        fps: Math.round(inbound.framesPerSecond || 0),
+        width: inbound.frameWidth || 0,
+        height: inbound.frameHeight || 0,
+        codec: codec ? codec.mimeType.replace('video/', '') : '?',
+        decoder: inbound.decoderImplementation || '?',
+        hardware: inbound.powerEfficientDecoder === true,
+        kbps: kbps,
+        bufferMs: inbound.jitterBufferEmittedCount ? Math.round(1000 * inbound.jitterBufferDelay / inbound.jitterBufferEmittedCount) : null,
+        decodeMs: inbound.framesDecoded ? Math.round(1000 * inbound.totalDecodeTime / inbound.framesDecoded) : null,
+        framesDropped: inbound.framesDropped || 0,
+        packetsLost: inbound.packetsLost || 0,
+        rttMs: pair && pair.currentRoundTripTime != null ? Math.round(pair.currentRoundTripTime * 1000) : null
+      }));
+    }).catch(function () { /* estatística é opcional */ });
+  }
+
+  function startStats(conn) {
+    stopStats();
+    statsTimer = setInterval(function () { collectStats(conn); }, STATS_INTERVAL_MS);
+  }
+
+  function clearGrace() {
+    if (graceTimer) { clearTimeout(graceTimer); graceTimer = null; }
+  }
+
+  function close() {
+    clearGrace();
+    stopStats();
+    if (pc) {
+      pc.ontrack = null;
+      pc.oniceconnectionstatechange = null;
+      pc.close();
+      pc = null;
+    }
+    video.srcObject = null;
+  }
+
+  function end() { close(); report('ended'); }
+
+  function waitIceGathering(conn) {
+    return new Promise(function (resolve) {
+      if (conn.iceGatheringState === 'complete') { resolve(); return; }
+      var timer = setTimeout(resolve, ICE_GATHER_TIMEOUT_MS);
+      conn.addEventListener('icegatheringstatechange', function () {
+        if (conn.iceGatheringState === 'complete') { clearTimeout(timer); resolve(); }
+      });
+    });
+  }
+
+  /** O Fire TV decodifica H.264 em hardware: pede ele primeiro na resposta. */
+  function preferH264(conn) {
+    try {
+      if (!window.RTCRtpReceiver || !RTCRtpReceiver.getCapabilities) { return; }
+      var codecs = RTCRtpReceiver.getCapabilities('video').codecs;
+      var isH264 = function (c) { return c.mimeType.toLowerCase() === 'video/h264'; };
+      var h264 = codecs.filter(isH264);
+      if (h264.length === 0) { return; }
+      var ordered = h264.concat(codecs.filter(function (c) { return !isH264(c); }));
+      conn.getTransceivers().forEach(function (t) {
+        if (t.receiver.track && t.receiver.track.kind === 'video' && t.setCodecPreferences) {
+          t.setCodecPreferences(ordered);
+        }
+      });
+    } catch (err) {
+      // Preferência é opcional; sem ela o WebRTC negocia VP8/VP9 normalmente.
+    }
+  }
+
+  function watchConnection(conn) {
+    conn.oniceconnectionstatechange = function () {
+      if (conn !== pc) { return; }
+      var state = conn.iceConnectionState;
+      if (state === 'connected' || state === 'completed') {
+        clearGrace();
+        if (!statsTimer) { startStats(conn); }
+        report('active');
+      } else if (state === 'failed' || state === 'closed') {
+        end();
+      } else if (state === 'disconnected' && !graceTimer) {
+        graceTimer = setTimeout(end, DISCONNECT_GRACE_MS);
+      }
+    };
+  }
+
+  async function acceptOffer(id, sdp) {
+    try {
+      if (typeof RTCPeerConnection === 'undefined') {
+        throw new Error('WebRTC indisponível neste Firestick');
+      }
+      close();
+      var conn = new RTCPeerConnection({ iceServers: [] });
+      pc = conn;
+      conn.ontrack = function (event) {
+        video.srcObject = event.streams[0] || new MediaStream([event.track]);
+        video.muted = false;
+        video.play().catch(function () { video.muted = true; video.play(); });
+      };
+      watchConnection(conn);
+      await conn.setRemoteDescription({ type: 'offer', sdp: sdp });
+      preferH264(conn);
+      await conn.setLocalDescription(await conn.createAnswer());
+      await waitIceGathering(conn);
+      bridge.onAnswer(id, conn.localDescription.sdp);
+    } catch (err) {
+      close();
+      bridge.onError(id, String((err && err.message) || err));
+    }
+  }
+
+  window.tvReceiver = {
+    acceptOffer: acceptOffer,
+    stop: end
+  };
+})();
+</script>
+</body>
+</html>

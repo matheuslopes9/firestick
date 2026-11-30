@@ -1,0 +1,63 @@
+{
+  "name": "tv-painel-controle",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Controle do TV Painel: transmite a tela do PC e gerencia os painéis exibidos no Firestick.",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test --experimental-test-coverage",
+    "icons": "node scripts/make-icons.js",
+    "dist": "electron-builder --win nsis --publish never",
+    "dist:portable": "electron-builder --win portable --publish never",
+    "release": "electron-builder --win nsis --publish always"
+  },
+  "devDependencies": {
+    "electron": "33.2.1",
+    "electron-builder": "25.1.8"
+  },
+  "build": {
+    "appId": "com.tvpainel.controle",
+    "productName": "TV Painel Controle",
+    "files": [
+      "src/**/*"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "private": true,
+        "releaseType": "release"
+      }
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "src/assets/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "TV Painel Controle",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "installerLanguages": [
+        "pt_BR"
+      ],
+      "language": "1046",
+      "include": "build/installer.nsh",
+      "artifactName": "TV-Painel-Controle-Setup.exe"
+    },
+    "portable": {
+      "artifactName": "TV-Painel-Controle.exe",
+      "unpackDirName": false
+    }
+  },
+  "dependencies": {
+    "electron-updater": "6.3.9"
+  }
+}

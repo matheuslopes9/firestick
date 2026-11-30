@@ -1,0 +1,98 @@
+/* Aba Sistema, página de login pela rede e ajustes do modo web. */
+
+/* Só no app do PC / só na página aberta pela rede (web-api.js marca <html data-remote>). */
+html:not([data-remote="true"]) .remote-only { display: none !important; }
+[data-remote="true"] .local-only { display: none !important; }
+
+.offscreen { position: fixed; top: -1000px; left: -1000px; opacity: 0; }
+
+.system-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 18px;
+  max-width: 1100px; align-items: start;
+}
+.system-card { display: grid; gap: 14px; }
+.system-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.system-subtitle { font-size: 14px; font-weight: 600; }
+.system-text { margin: 0; color: var(--muted); }
+.system-text b { color: var(--text); font-weight: 600; }
+.system-hint { margin: 0; font-size: 12px; color: var(--faint); }
+.system-hint b { color: var(--muted); }
+.system-warn {
+  margin: 0; padding: 10px 12px; border-radius: var(--r-md);
+  background: rgba(245, 182, 66, 0.1); border: 1px solid rgba(245, 182, 66, 0.35); color: var(--warn);
+  font-size: 13px;
+}
+.system-path { margin: 0; font-size: 12px; color: var(--faint); overflow-wrap: anywhere; }
+.system-path code { font: 12px var(--font-mono); color: var(--muted); }
+.system-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
+
+.url-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.url-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 8px 8px 8px 14px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--well);
+}
+.url-item code { font: 600 14px/1.3 var(--font-mono); color: var(--accent); overflow-wrap: anywhere; }
+
+.port-form { display: flex; align-items: center; gap: 8px; }
+.port-form .input { width: 96px; }
+
+.host-form { display: grid; gap: 8px; padding-top: 14px; border-top: 1px solid var(--line); }
+.host-form .input { flex: 1; min-width: 0; }
+.optional-tag {
+  margin-left: 6px; padding: 2px 7px; border-radius: 999px; vertical-align: 2px;
+  background: var(--raise); color: var(--muted); font: 600 10px/1.2 var(--font-mono); letter-spacing: 0.06em;
+}
+
+.password-form {
+  display: grid; gap: 12px; padding-top: 14px; border-top: 1px solid var(--line);
+}
+.password-form .btn { justify-self: start; }
+
+/* ---- Login (login.html) ------------------------------------------------------------ */
+
+.login-page { min-height: 100vh; display: grid; place-items: center; padding: 24px 16px; }
+.login-card { width: min(400px, 100%); display: grid; gap: 18px; }
+.login-card .brand { justify-content: center; }
+.login-card h1 { font-size: 22px; text-align: center; }
+.login-card .lede { margin: 0 auto; text-align: center; }
+.login-form { display: grid; gap: 14px; }
+.login-form .btn { width: 100%; padding-top: 11px; padding-bottom: 11px; }
+.login-message { margin: 0; min-height: 1.5em; font-size: 13px; text-align: center; color: var(--muted); }
+.login-message[data-kind="error"] { color: var(--live); }
+
+.system-card > .btn { justify-self: start; }
+
+/* ---- Atualizações ------------------------------------------------------------------- */
+
+.system-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.update-progress {
+  width: 100%; height: 8px; appearance: none; border: 0; border-radius: 999px;
+  background: var(--well); overflow: hidden;
+}
+.update-progress::-webkit-progress-bar { background: var(--well); border-radius: 999px; }
+.update-progress::-webkit-progress-value { background: var(--accent); border-radius: 999px; transition: width 0.3s ease; }
+.update-notes {
+  margin: 0; max-height: 160px; overflow: auto; padding: 10px 12px;
+  border: 1px solid var(--line); border-radius: var(--r-md); background: var(--well);
+  font: 12px/1.5 var(--font-mono); color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere;
+}
+
+/* ---- Janelas estreitas (navegador pela rede, notebook, celular) ------------------- */
+
+@media (max-width: 1180px) {
+  .screen-card-head { flex-wrap: wrap; row-gap: 10px; }
+}
+
+@media (max-width: 760px) {
+  .topbar { grid-template-columns: 1fr; height: auto; gap: 10px; padding: 12px 16px; }
+  .tabs { overflow-x: auto; justify-self: start; max-width: 100%; }
+  .tv-pill { justify-self: start; }
+  .shell { padding: 16px; gap: 18px; }
+  .section-head { flex-direction: column; align-items: stretch; }
+  .system-grid { grid-template-columns: 1fr; }
+  .form-grid { grid-template-columns: 1fr; }
+  .screen-title { min-width: 0; }
+  .layout-picker { flex-wrap: wrap; }
+  .screen-tools { margin-left: 0; flex-wrap: wrap; }
+  .screen-card-body { grid-template-columns: minmax(0, 1fr); }
+}

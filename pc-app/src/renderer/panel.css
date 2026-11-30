@@ -1,0 +1,8 @@
+/* Páginas locais dos monitores do PC: espera (sem telas) e espelho da tela. */
+html, body { margin: 0; height: 100%; background: #0a0d12; color: #e8edf5; overflow: hidden; cursor: none; }
+body { display: grid; place-items: center; font-family: "Segoe UI", system-ui, sans-serif; }
+.idle { text-align: center; }
+.idle strong { display: block; font-size: clamp(28px, 4vw, 64px); font-weight: 600; letter-spacing: -0.02em; }
+.idle span { display: block; margin-top: 12px; font-size: clamp(14px, 1.4vw, 22px); color: #8a96a8; }
+.mirror video { width: 100vw; height: 100vh; object-fit: contain; background: #000; }
+.mirror p { position: fixed; inset: auto 0 24px; text-align: center; color: #8a96a8; }

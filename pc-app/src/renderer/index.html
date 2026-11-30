@@ -1,0 +1,440 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'">
+  <title>TV Painel Controle</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="system.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"><span></span></span>
+      <div class="brand-text">
+        <strong>TV Painel</strong>
+        <span>sala de controle</span>
+      </div>
+    </div>
+
+    <nav class="tabs" role="tablist" aria-label="Seções">
+      <button class="tab" role="tab" id="tab-btn-screens" aria-controls="tab-screens" aria-selected="true" data-tab="screens">Telas</button>
+      <button class="tab" role="tab" id="tab-btn-cast" aria-controls="tab-cast" aria-selected="false" data-tab="cast">Transmitir</button>
+      <button class="tab" role="tab" id="tab-btn-connection" aria-controls="tab-connection" aria-selected="false" data-tab="connection">TVs</button>
+      <button class="tab" role="tab" id="tab-btn-system" aria-controls="tab-system" aria-selected="false" data-tab="system">Sistema</button>
+    </nav>
+
+    <div id="tv-pill" class="tv-pill" data-state="unknown" role="status" aria-live="polite">
+      <span class="dot" aria-hidden="true"></span>
+      <span id="tv-pill-text">Procurando TV…</span>
+    </div>
+  </header>
+
+  <nav class="tvbar" aria-label="TV controlada">
+    <span class="eyebrow">Controlando</span>
+    <div id="tv-switcher" class="tv-switcher" role="radiogroup" aria-label="Escolha a TV"></div>
+    <button id="tv-add" class="tv-chip add" type="button" title="Cadastrar outra TV">+ TV</button>
+  </nav>
+
+  <main class="shell">
+    <div class="workspace">
+
+      <!-- TELAS ---------------------------------------------------------------------- -->
+      <section id="tab-screens" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-screens">
+        <div class="section-head">
+          <div>
+            <h1>Telas em rodízio <span class="h1-tv" id="screens-tv-name"></span></h1>
+            <p class="lede">Cada TV tem as suas telas. Cada tela pode mostrar um site sozinho ou vários lado a lado, e a TV troca de tela sozinha.</p>
+          </div>
+          <div class="timing">
+            <label class="field inline">
+              <span>Trocar a cada</span>
+              <input id="rotate-sec" class="input num" type="number" min="10" max="3600" step="5">
+              <em>s</em>
+            </label>
+            <label class="field inline">
+              <span>Recarregar</span>
+              <input id="reload-min" class="input num" type="number" min="0" max="1440" placeholder="0">
+              <em>min</em>
+            </label>
+          </div>
+        </div>
+
+        <div id="screen-list" class="screen-list"></div>
+        <button id="screen-add" class="add-screen" type="button">
+          <span aria-hidden="true">+</span> Nova tela
+        </button>
+
+        <div id="save-bar" class="save-bar" data-dirty="false">
+          <span class="save-state">
+            <span class="save-dot" aria-hidden="true"></span>
+            <span id="save-text">Tudo salvo na TV</span>
+          </span>
+          <button id="screens-save" class="btn primary" type="button">Salvar e enviar para a TV</button>
+        </div>
+      </section>
+
+      <!-- TRANSMITIR ----------------------------------------------------------------- -->
+      <section id="tab-cast" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-cast" hidden>
+        <div class="section-head">
+          <div>
+            <h1>Transmitir minha tela <span class="h1-tv" id="cast-tv-name"></span></h1>
+            <p class="lede">Escolha a tela inteira ou só uma janela. A TV selecionada troca para ela na hora e volta ao rodízio quando você parar. Pode minimizar o app: a transmissão continua.</p>
+          </div>
+          <div class="head-actions">
+            <button id="monitors-identify" class="btn ghost" type="button" title="Mostra o número de cada monitor na própria tela por alguns segundos">Identificar monitores</button>
+            <button id="sources-refresh" class="btn ghost" type="button">Atualizar lista</button>
+          </div>
+        </div>
+
+        <h2 class="group-title">Monitores (tela inteira)</h2>
+        <div id="sources-screens" class="source-grid large" role="radiogroup" aria-label="Telas inteiras"></div>
+
+        <h2 class="group-title">Janelas abertas</h2>
+        <div id="sources-windows" class="source-grid" role="radiogroup" aria-label="Janelas"></div>
+
+        <div class="cast-bar">
+          <label class="switch">
+            <input id="cast-audio" type="checkbox">
+            <span class="switch-track" aria-hidden="true"></span>
+            <span>Som do PC</span>
+          </label>
+          <div class="segmented" role="radiogroup" aria-label="Qualidade">
+            <button type="button" role="radio" aria-checked="false" data-quality="1080">Nítido<small>1080p · texto</small></button>
+            <button type="button" role="radio" aria-checked="true" data-quality="720">Fluido<small>720p · movimento</small></button>
+          </div>
+          <div class="cast-status-box">
+            <p id="cast-status" class="cast-status">Escolha uma tela acima.</p>
+            <p id="cast-stats" class="cast-stats" hidden></p>
+          </div>
+          <button id="cast-button" class="cast-button" type="button" data-state="idle">
+            <span class="rec" aria-hidden="true"></span>
+            <span id="cast-button-text">Transmitir</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- CONEXÃO -------------------------------------------------------------------- -->
+      <section id="tab-connection" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-connection" hidden>
+        <div class="section-head">
+          <div>
+            <h1>TVs e monitores</h1>
+            <p class="lede">Fire TV: pela rede, com o código que aparece nela ao apertar <kbd>☰</kbd>. Monitor do PC: qualquer tela ligada neste computador (HDMI, VGA, DVI, DisplayPort) vira um painel com as telas da aba Telas.</p>
+          </div>
+        </div>
+
+        <div id="tv-list" class="tv-list"></div>
+
+        <form id="settings-form" class="card form-grid">
+          <h2 id="tv-form-title" class="form-title">Cadastrar TV</h2>
+          <input id="tv-id" type="hidden">
+          <div id="tv-kind" class="segmented kind-picker" role="radiogroup" aria-label="Tipo de tela">
+            <button type="button" role="radio" aria-checked="true" data-kind="tv">Fire TV<small>pela rede · IP + código</small></button>
+            <button type="button" role="radio" aria-checked="false" data-kind="monitor">Monitor do PC<small>HDMI · VGA · DVI · DisplayPort</small></button>
+          </div>
+          <label class="field">
+            <span>Nome</span>
+            <input id="tv-name" class="input" placeholder="Recepção, Sala técnica…" maxlength="40" required>
+          </label>
+          <fieldset id="tv-fields" class="kind-fields">
+            <label class="field">
+              <span>IP da TV</span>
+              <input id="tv-host" class="input mono" placeholder="10.100.1.148" required>
+            </label>
+            <label class="field">
+              <span>Porta</span>
+              <input id="tv-port" class="input mono" type="number" min="1" max="65535" placeholder="8765">
+            </label>
+            <label class="field">
+              <span>Código de pareamento</span>
+              <input id="tv-token" class="input mono code" maxlength="8" autocomplete="off" spellcheck="false" required>
+            </label>
+          </fieldset>
+          <fieldset id="monitor-fields" class="kind-fields monitor-fields" hidden disabled>
+            <div class="monitor-pick-head">
+              <span class="eyebrow">Qual monitor?</span>
+              <button id="monitor-pick-identify" class="btn ghost sm" type="button">Identificar monitores</button>
+              <button id="monitor-pick-refresh" class="btn ghost sm" type="button">Atualizar</button>
+            </div>
+            <div id="monitor-picker" class="monitor-picker" role="radiogroup" aria-label="Monitores ligados ao PC"></div>
+          </fieldset>
+          <div class="form-actions">
+            <button id="tv-form-submit" class="btn primary" type="submit">Cadastrar TV</button>
+            <button id="tv-form-cancel" class="btn ghost" type="button" hidden>Cancelar edição</button>
+          </div>
+        </form>
+
+        <div class="card install-help">
+          <h2>Ligando uma TV nova</h2>
+          <ol>
+            <li>No Fire TV: <b>Configurações → Minha Fire TV → Opções do desenvolvedor → Depuração ADB = Ativada</b>. Anote o IP em <b>Configurações → Minha Fire TV → Sobre → Rede</b>.</li>
+            <li>No PC, na pasta do projeto: <code>scripts\deploy-tv.ps1 -TvIp &lt;IP da TV&gt;</code> e confirme “Permitir depuração” na TV.</li>
+            <li>O script mostra o <b>código</b>. Cadastre a TV aqui com o nome, o IP e o código.</li>
+          </ol>
+        </div>
+
+        <div class="card remote-help">
+          <h2>Controle remoto da TV</h2>
+          <dl>
+            <div><dt><kbd>☰</kbd></dt><dd>Mostra IP e código</dd></div>
+            <div><dt><kbd>⏪</kbd> <kbd>⏩</kbd></dt><dd>Tela anterior / próxima</dd></div>
+            <div><dt><kbd>⏯</kbd></dt><dd>Pausa o rodízio (útil para fazer login)</dd></div>
+            <div><dt><kbd>⟲</kbd></dt><dd>Encerra a transmissão ou volta ao rodízio</dd></div>
+          </dl>
+        </div>
+      </section>
+
+      <!-- SISTEMA -------------------------------------------------------------------- -->
+      <section id="tab-system" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-system" hidden>
+        <div class="section-head">
+          <div>
+            <h1>Sistema</h1>
+            <p class="lede">Este PC controla as telas. Aqui você libera a configuração por outro computador da rede e faz o TV Painel abrir sozinho quando o Windows liga.</p>
+          </div>
+        </div>
+
+        <div class="system-grid">
+          <article class="card system-card remote-only">
+            <header class="system-card-head">
+              <h2>Você está configurando pela rede</h2>
+              <span class="badge" data-kind="ok">CONECTADO</span>
+            </header>
+            <p class="system-text">Tudo o que você muda aqui vale na hora no PC controlador. Transmitir a tela <b>deste</b> computador para a Fire TV só pelo app instalado.</p>
+            <button id="web-logout" class="btn ghost sm" type="button">Sair desta página</button>
+          </article>
+
+          <article class="card system-card">
+            <header class="system-card-head">
+              <h2>Configurar de outro computador</h2>
+              <span id="remote-badge" class="badge" data-kind="idle">—</span>
+            </header>
+            <p id="remote-lead" class="system-text">Abra um destes endereços no navegador de qualquer computador da rede e entre com a senha:</p>
+            <ul id="remote-urls" class="url-list"></ul>
+            <p id="remote-error" class="system-warn" hidden></p>
+
+            <div class="system-row local-only">
+              <label class="switch">
+                <input id="remote-enabled" type="checkbox">
+                <span class="switch-track" aria-hidden="true"></span>
+                <span>Página pela rede ligada</span>
+              </label>
+              <form id="remote-port-form" class="port-form">
+                <label class="field inline">
+                  <span>Porta</span>
+                  <input id="remote-port" class="input mono num" type="number" min="1024" max="65535" required>
+                </label>
+                <button class="btn ghost sm" type="submit">Trocar porta</button>
+              </form>
+            </div>
+
+            <form id="remote-host-form" class="host-form">
+              <h3 class="system-subtitle">Endereço personalizado (DNS) <span class="optional-tag">opcional</span></h3>
+              <p class="system-hint">Se a equipe criar um nome no DNS da empresa (registro A apontando para <b id="remote-host-ip">o IP deste PC</b>), informe-o aqui para a página abrir por ele. Deixe em branco se não usar.</p>
+              <div class="input-group">
+                <input id="remote-host" class="input mono" type="text" inputmode="url" maxlength="253" autocomplete="off" spellcheck="false" placeholder="paineis.empresa.local" aria-label="Endereço personalizado (DNS)">
+                <button class="btn ghost sm" type="submit">Salvar</button>
+                <button id="remote-host-clear" class="btn ghost sm" type="button">Limpar</button>
+              </div>
+            </form>
+
+            <form id="remote-password-form" class="password-form">
+              <h3 id="password-title" class="system-subtitle">Senha de acesso</h3>
+              <label id="password-current-field" class="field" hidden>
+                <span>Senha atual</span>
+                <input id="password-current" class="input" type="password" autocomplete="current-password">
+              </label>
+              <label class="field">
+                <span>Nova senha (mínimo 6)</span>
+                <input id="password-next" class="input" type="password" minlength="6" maxlength="128" autocomplete="new-password" required>
+              </label>
+              <label class="field">
+                <span>Repita a nova senha</span>
+                <input id="password-confirm" class="input" type="password" minlength="6" maxlength="128" autocomplete="new-password" required>
+              </label>
+              <button id="password-submit" class="btn primary" type="submit">Salvar senha</button>
+            </form>
+            <p class="system-hint">Não abre de outro computador? A rede deste PC precisa estar como <b>Privada</b> ou <b>Domínio</b> no Windows. O instalador já libera o TV Painel no firewall.</p>
+          </article>
+
+          <article class="card system-card">
+            <header class="system-card-head">
+              <h2>Iniciar com o Windows</h2>
+              <span id="startup-badge" class="badge" data-kind="idle">—</span>
+            </header>
+            <label class="switch">
+              <input id="startup-enabled" type="checkbox">
+              <span class="switch-track" aria-hidden="true"></span>
+              <span>Abrir o TV Painel quando o Windows ligar</span>
+            </label>
+            <p class="system-text">Quando o PC reinicia, o app abre sozinho direto na bandeja (ao lado do relógio), religa os painéis dos monitores e a página pela rede. As TVs, telas e ajustes ficam salvos neste PC.</p>
+            <p id="startup-warn" class="system-warn" hidden></p>
+            <p class="system-path">Configurações salvas em <code id="settings-dir">—</code></p>
+          </article>
+
+          <article class="card system-card">
+            <header class="system-card-head">
+              <h2>Atualizações</h2>
+              <span id="update-badge" class="badge" data-kind="idle">—</span>
+            </header>
+            <p class="system-text">Versão instalada <b id="update-version" class="mono">—</b><span id="update-repo-line" hidden> · versões novas vêm de <code id="update-repo">—</code> (GitHub)</span></p>
+            <p id="update-status" class="system-text" hidden></p>
+            <progress id="update-progress" class="update-progress" max="100" value="0" hidden></progress>
+            <pre id="update-notes" class="update-notes" hidden></pre>
+            <p id="update-warn" class="system-warn" hidden></p>
+            <div class="system-actions">
+              <button id="update-check" class="btn ghost" type="button">Procurar atualização</button>
+              <button id="update-install" class="btn primary" type="button" hidden>Atualizar agora</button>
+            </div>
+
+            <form id="update-token-form" class="host-form">
+              <h3 class="system-subtitle">Token do GitHub <span id="update-token-tag" class="optional-tag">não cadastrado</span></h3>
+              <p class="system-hint">O repositório é privado: crie no GitHub um <b>fine-grained token</b> só para ele, com a permissão <b>Contents: Read-only</b>, e cole aqui. Ele fica cifrado neste PC e nunca aparece de novo.</p>
+              <div class="input-group">
+                <input id="update-token" class="input mono" type="password" maxlength="255" autocomplete="off" spellcheck="false" placeholder="github_pat_…" aria-label="Token do GitHub">
+                <button class="btn ghost sm" type="submit">Salvar</button>
+                <button id="update-token-clear" class="btn ghost sm" type="button">Remover</button>
+              </div>
+            </form>
+            <p class="system-hint">Ao atualizar, o app baixa a versão nova, fecha, instala e abre de novo sozinho (cerca de 1 minuto). As TVs, telas e senha continuam iguais. Pela página web, ela volta a pedir a senha quando o app reabrir.</p>
+          </article>
+        </div>
+      </section>
+    </div>
+
+    <!-- AGORA NA TV ---------------------------------------------------------------------- -->
+    <aside class="monitor" aria-label="Agora na TV">
+      <div class="monitor-head">
+        <span class="eyebrow">Agora na TV</span>
+        <span id="monitor-badge" class="badge" data-kind="idle">—</span>
+      </div>
+
+      <div id="tv" class="tv" data-state="unknown">
+        <div id="tv-screen" class="diagram tv-screen" data-layout="full"></div>
+      </div>
+      <div class="tv-stand" aria-hidden="true"></div>
+
+      <p id="monitor-title" class="monitor-title">Conectando…</p>
+      <p id="monitor-sub" class="monitor-sub">&nbsp;</p>
+
+      <div class="transport" role="group" aria-label="Controle do rodízio">
+        <button id="tv-prev" class="tbtn" type="button" title="Tela anterior" aria-label="Tela anterior">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zM19 5v14L9 12z"/></svg>
+        </button>
+        <button id="tv-pause" class="tbtn main" type="button" title="Pausar rodízio" aria-label="Pausar rodízio" data-paused="false">
+          <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>
+          <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+        </button>
+        <button id="tv-next" class="tbtn" type="button" title="Próxima tela" aria-label="Próxima tela">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h2v14h-2zM5 5v14l10-7z"/></svg>
+        </button>
+        <button id="tv-reload" class="tbtn" type="button" title="Recarregar páginas" aria-label="Recarregar páginas">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.65 6.35A8 8 0 1 0 19.73 14h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4z"/></svg>
+        </button>
+      </div>
+
+      <details id="fit-panel" class="fit-panel">
+        <summary>
+          <span>Ajuste da tela</span>
+          <span id="fit-summary" class="fit-summary">100% × 100%</span>
+        </summary>
+        <label class="fit-row">
+          <span>Horizontal</span>
+          <input id="fit-h" type="range" min="80" max="110" step="1" value="100">
+          <output id="fit-h-out" for="fit-h">100%</output>
+        </label>
+        <label class="fit-row">
+          <span>Vertical</span>
+          <input id="fit-v" type="range" min="80" max="110" step="1" value="100">
+          <output id="fit-v-out" for="fit-v">100%</output>
+        </label>
+        <div class="fit-actions">
+          <button id="fit-guide" class="btn ghost sm" type="button">Mostrar moldura</button>
+          <button id="fit-reset" class="btn ghost sm" type="button">Voltar a 100%</button>
+        </div>
+        <p class="fit-hint">Diminua se a TV corta as bordas; aumente se sobra borda preta. Enquanto ajusta, a TV mostra uma moldura azul: ela deve encostar nas bordas.</p>
+      </details>
+
+      <button id="tv-control" class="btn ghost wide control-btn" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v11H4zM2 17h20v2H2z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 7l5 3.5-2.3.6 1.4 2.6-1.2.6-1.4-2.6L11 13z"/></svg>
+        Controlar páginas da TV
+      </button>
+      <button id="tv-resume" class="btn ghost wide" type="button" hidden>Voltar ao rodízio</button>
+      <button id="monitor-stop-cast" class="btn danger wide" type="button" hidden>Parar transmissão</button>
+
+      <form id="quick-form" class="quick">
+        <label for="quick-url" class="eyebrow">Mostrar uma URL agora</label>
+        <div class="input-group">
+          <input id="quick-url" class="input" type="url" placeholder="https://…" required>
+          <button class="btn primary" type="submit">Mostrar</button>
+        </div>
+      </form>
+    </aside>
+  </main>
+
+  <!-- CONTROLE REMOTO ------------------------------------------------------------------ -->
+  <dialog id="remote" class="remote" aria-labelledby="remote-title">
+    <header class="remote-head">
+      <div>
+        <span class="eyebrow">Controle remoto · rodízio pausado</span>
+        <h2 id="remote-title">Painel A</h2>
+      </div>
+      <div id="remote-panes" class="segmented" role="radiogroup" aria-label="Painel"></div>
+      <button id="remote-close" class="icon-btn" type="button" aria-label="Fechar controle">✕</button>
+    </header>
+    <div class="remote-body">
+      <div id="remote-frame" class="remote-frame" tabindex="0"
+           aria-label="Imagem do painel na TV. Clique para tocar; com a imagem selecionada, digite para escrever na TV.">
+        <img id="remote-img" alt="">
+        <span class="kbd-badge" aria-hidden="true">
+          <span class="kbd-on">⌨ Digitando na TV · Ctrl+V cola · Ctrl+A seleciona · Ctrl+C copia</span>
+          <span class="kbd-off">Clique na imagem para digitar na TV</span>
+        </span>
+        <span id="remote-ripple" class="ripple" hidden></span>
+        <span id="remote-loading" class="remote-loading">Carregando imagem da TV…</span>
+      </div>
+      <aside class="remote-side">
+        <p class="hint"><strong>Clique</strong> na imagem para tocar na TV. Com a imagem selecionada (borda azul), <strong>digite normalmente</strong> — o texto vai para o campo em foco. A roda do mouse rola a página.</p>
+
+        <form id="remote-text-form" class="remote-text">
+          <label for="remote-text" class="eyebrow">Ou envie um texto</label>
+          <div class="input-group">
+            <input id="remote-text" class="input" type="text" autocomplete="off" spellcheck="false">
+            <button class="btn primary" type="submit">Enviar</button>
+          </div>
+          <label class="check-line"><input id="remote-secret" type="checkbox"> Ocultar enquanto digito (senha)</label>
+        </form>
+
+        <div class="keypad" role="group" aria-label="Teclas">
+          <button type="button" class="key" data-key="tab">Tab</button>
+          <button type="button" class="key" data-key="enter">Enter ⏎</button>
+          <button type="button" class="key" data-key="backspace">⌫ Apagar</button>
+          <button type="button" class="key" data-key="escape">Esc</button>
+          <button type="button" class="key" data-clip="paste" title="Cola na TV o texto copiado no PC (Ctrl+V)">📋 Colar do PC</button>
+          <button type="button" class="key" data-key="selectall" title="Seleciona tudo no campo da TV (Ctrl+A)">Selecionar tudo</button>
+          <button type="button" class="key" data-clip="copy" title="Copia para o PC o que estiver selecionado na TV (Ctrl+C)">Copiar da TV</button>
+          <button type="button" class="key" data-scroll="-3">Rolar ▲</button>
+          <button type="button" class="key" data-scroll="3">Rolar ▼</button>
+          <button type="button" class="key" data-action="back">← Voltar</button>
+          <button type="button" class="key" data-action="reload">⟳ Recarregar</button>
+        </div>
+
+        <button id="remote-resume" class="btn primary wide" type="button">Concluir e retomar rodízio</button>
+      </aside>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast" role="alert" aria-live="assertive" hidden></div>
+
+  <script src="ui.js"></script>
+  <script src="sender.js"></script>
+  <script src="screens.js"></script>
+  <script src="cast.js"></script>
+  <script src="remote.js"></script>
+  <script src="tvs.js"></script>
+  <script src="fit.js"></script>
+  <script src="system.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
