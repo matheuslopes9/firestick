@@ -140,6 +140,28 @@ describe('createPanelRunner', () => {
     assert.deepEqual(timers.delays(), [60000]);
   });
 
+  test('recebe a tela de quem usa a página web e volta ao rodízio quando a conexão termina', async () => {
+    const { timers, surface, runner } = setup();
+    let ended = null;
+    surface.receive = async (sdp, onEnded) => {
+      ended = onEnded;
+      return { sdp: `resposta para ${sdp}` };
+    };
+    let notified = 0;
+    assert.deepEqual(await runner.castOffer('v=0', () => { notified += 1; }), { sdp: 'resposta para v=0' });
+    assert.equal((await runner.status()).casting, true);
+    assert.deepEqual(timers.delays(), []);
+    ended();
+    ended(); // repetido não faz nada
+    assert.equal((await runner.status()).casting, false);
+    assert.equal(notified, 1);
+    assert.deepEqual(timers.delays(), [60000]);
+
+    surface.receive = async () => { throw new Error('sem WebRTC'); };
+    await assert.rejects(runner.castOffer('v=0'), /não conseguiu receber o vídeo: sem WebRTC/);
+    assert.equal((await runner.status()).casting, false);
+  });
+
   test('ajuste da tela vai para a janela e aparece no status', async () => {
     const { surface, runner } = setup();
     assert.deepEqual(surface.calls[0], ['setFit', { horizontal: 100, vertical: 100 }, false]);

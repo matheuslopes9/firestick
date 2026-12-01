@@ -49,6 +49,7 @@
   var hintTimer = null;
   var needsUnmute = false;
   var shownUrl = null;       // site avulso aberto pelo PC (null = tela de descanso)
+  var shownStreamed = false; // o site vem como vídeo do PC (não abre em iframe)
 
   // ---- Utilidades ------------------------------------------------------------------
 
@@ -118,10 +119,19 @@
 
   /** O que aparece sem transmissão: o site avulso ou a tela de descanso. */
   function restScreen() {
-    return shownUrl ? 'page' : 'idle';
+    return shownUrl && !shownStreamed ? 'page' : 'idle';
   }
 
-  function openUrl(url, reload) {
+  function openUrl(url, reload, streamed) {
+    if (streamed) {
+      // O PC abre o site e manda o vídeo logo em seguida (oferta normal).
+      shownUrl = url;
+      shownStreamed = true;
+      el.page.setAttribute('src', 'about:blank');
+      if (!casting) { show('idle'); }
+      return;
+    }
+    shownStreamed = false;
     shownUrl = url;
     if (reload || el.page.getAttribute('src') !== url) {
       el.page.setAttribute('src', 'about:blank');
@@ -131,6 +141,11 @@
   }
 
   function closeUrl() {
+    if (shownStreamed) {
+      shownStreamed = false;
+      shownUrl = null;
+      endCast();
+    }
     shownUrl = null;
     el.page.setAttribute('src', 'about:blank');
     if (!casting) { show(token ? 'idle' : 'pair'); }
@@ -267,7 +282,7 @@
         endCast();
         return true;
       case 'url':
-        openUrl(message.url, message.reload === true);
+        openUrl(message.url, message.reload === true, message.streamed === true);
         return true;
       case 'home':
         closeUrl();

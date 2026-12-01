@@ -125,9 +125,14 @@
           </div>
         </div>
 
+        <div id="cast-origin" class="segmented cast-origin" role="radiogroup" aria-label="O que transmitir no monitor" hidden>
+          <button type="button" role="radio" aria-checked="true" data-origin="browser">Tela deste computador<small>a de quem está usando a página</small></button>
+          <button type="button" role="radio" aria-checked="false" data-origin="controller">Tela do PC controlador<small>espelhar um monitor/janela dele</small></button>
+        </div>
+
         <article id="cast-browser" class="card cast-browser" hidden>
           <h2>Tela deste computador</h2>
-          <p class="system-text">Ao clicar em <b>Transmitir</b>, o navegador pergunta o que enviar para a TV: a <b>tela inteira</b>, uma <b>janela</b> ou uma <b>aba</b>. Ótimo para reuniões. Para parar, use o botão abaixo ou “Parar compartilhamento” do navegador.</p>
+          <p class="system-text">Ao clicar em <b>Transmitir</b>, o navegador pergunta o que enviar para a TV ou monitor: a <b>tela inteira</b>, uma <b>janela</b> ou uma <b>aba</b>. Ótimo para reuniões. Para parar, use o botão abaixo ou “Parar compartilhamento” do navegador.</p>
           <div id="cast-secure" class="cast-secure" hidden>
             <p class="system-warn">O navegador só deixa transmitir a tela em conexão segura. Abra a página pelo endereço <b>https://</b> abaixo e entre com a senha de novo:</p>
             <p><a id="cast-secure-link" class="secure-link mono" href="#">https://</a></p>
@@ -495,15 +500,18 @@
       <button id="remote-close" class="icon-btn" type="button" aria-label="Fechar controle">✕</button>
     </header>
     <div class="remote-body">
-      <div id="remote-frame" class="remote-frame" tabindex="0"
-           aria-label="Imagem do painel na TV. Clique para tocar; com a imagem selecionada, digite para escrever na TV.">
-        <img id="remote-img" alt="">
+      <div class="remote-stage">
+        <div id="remote-frame" class="remote-frame" tabindex="0"
+             aria-label="Imagem do painel na TV. Clique para tocar; com a imagem selecionada, digite para escrever na TV.">
+          <img id="remote-img" alt="">
+          <span id="remote-ripple" class="ripple" hidden></span>
+          <span id="remote-loading" class="remote-loading">Carregando imagem da TV…</span>
+        </div>
+        <!-- Fora da imagem: não cobre o que está na tela da TV. -->
         <span class="kbd-badge" aria-hidden="true">
           <span class="kbd-on">⌨ Digitando na TV · Ctrl+V cola · Ctrl+A seleciona · Ctrl+C copia</span>
           <span class="kbd-off">Clique na imagem para digitar na TV</span>
         </span>
-        <span id="remote-ripple" class="ripple" hidden></span>
-        <span id="remote-loading" class="remote-loading">Carregando imagem da TV…</span>
       </div>
       <aside class="remote-side">
         <p class="hint"><strong>Clique</strong> na imagem para tocar na TV. Com a imagem selecionada (borda azul), <strong>digite normalmente</strong> — o texto vai para o campo em foco. A roda do mouse rola a página.</p>

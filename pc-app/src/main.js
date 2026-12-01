@@ -14,7 +14,8 @@ const { createWebTvServer, createWebTvService } = require('./webTvServer');
 const { createTvClient } = require('./tvClient');
 const { createAppTray } = require('./tray');
 const { createMonitorQuery, describeDisplays } = require('./monitors');
-const { createPanelRunner } = require('./panelRunner');
+const { createPanelRunner, validatePaneInput } = require('./panelRunner');
+const { createSiteStreamer } = require('./siteStreamer');
 const { createMonitorSurface } = require('./monitorSurface');
 const { createSystemStore } = require('./systemSettings');
 const { createRemoteAccess } = require('./remoteAccess');
@@ -104,25 +105,58 @@ function activeTv(ctx, state = loadState()) {
 const FRAME_CHECK_TIMEOUT_MS = 5000;
 
 /**
- * Confere se o site deixa abrir dentro de outra página (a TV pelo navegador usa iframe).
- * Se o PC não alcançar o site (intranet só da TV, certificado interno), deixa tentar.
+ * O site deixa abrir dentro de outra página (a TV pelo navegador usa iframe)?
+ * @returns {Promise<string|null>} o motivo do bloqueio, ou null. Se o PC não alcançar o
+ *   site (intranet só da TV, certificado interno), deixa tentar no iframe.
  */
-async function assertFrameable(url) {
-  let reason = null;
+async function frameBlockedBy(url) {
   try {
     const res = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(FRAME_CHECK_TIMEOUT_MS) });
-    reason = frameBlockReason((name) => res.headers.get(name));
     res.body?.cancel().catch(() => {});
+    return frameBlockReason((name) => res.headers.get(name));
   } catch {
-    return;
-  }
-  if (reason) {
-    throw new Error(`Esse site não deixa abrir dentro de outra página (${reason}), então não aparece na TV pelo navegador. `
-      + 'Abra o site aqui no computador e use a aba Transmitir.');
+    return null;
   }
 }
 
-/** TV pelo navegador: descanso, transmissão e um site avulso (o rodízio precisa do app ou de um monitor). */
+/** TV pelo navegador → site que o PC abre escondido e transmite (sites que bloqueiam iframe). */
+const siteStreams = new Map();
+
+function closeSiteStream(tvId) {
+  siteStreams.get(tvId)?.close();
+  siteStreams.delete(tvId);
+}
+
+/** Abre o site no PC (ou troca o da janela que já existe) e manda o vídeo para a TV. */
+async function streamSiteTo(tv, url) {
+  let streamer = siteStreams.get(tv.id);
+  if (streamer) {
+    streamer.setUrl(url);
+  } else {
+    streamer = createSiteStreamer({ url, offer: (sdp) => webTvHub.offer(tv, sdp, { kind: 'site' }) });
+    siteStreams.set(tv.id, streamer);
+  }
+  try {
+    await streamer.start();
+  } catch (err) {
+    closeSiteStream(tv.id);
+    webTvHub.home(tv);
+    throw new Error(`Não foi possível transmitir o site para “${tv.name}”: ${err.message}`);
+  }
+}
+
+function requireSiteStream(tv) {
+  const streamer = siteStreams.get(tv.id);
+  if (!streamer) {
+    throw new Error('O controle remoto da TV pelo navegador vale para sites abertos pelo PC (os que não abrem direto na TV).');
+  }
+  return streamer;
+}
+
+/**
+ * TV pelo navegador: descanso, transmissão e um site avulso. Site que bloqueia iframe é
+ * aberto no PC e transmitido (com controle remoto). O rodízio precisa do app ou de um monitor.
+ */
 function webTvClient(tv) {
   const unsupported = async () => {
     throw new Error(`“${tv.name}” é uma TV pelo navegador: ela mostra a tela de descanso, um site avulso e a transmissão. `
@@ -130,21 +164,53 @@ function webTvClient(tv) {
   };
   return Object.freeze({
     status: async () => webTvHub.status(tv),
-    castOffer: (sdp) => webTvHub.offer(tv, sdp),
+    castOffer: (sdp) => {
+      // A tela de quem transmite toma o lugar do site aberto pelo PC.
+      if (siteStreams.has(tv.id)) {
+        closeSiteStream(tv.id);
+        webTvHub.home(tv);
+      }
+      return webTvHub.offer(tv, sdp);
+    },
     castStop: async () => webTvHub.castStop(tv),
     setPanels: unsupported,
     show: async (url) => {
-      await assertFrameable(url);
-      return webTvHub.showUrl(tv, url);
+      const blocked = await frameBlockedBy(url);
+      if (!blocked) {
+        closeSiteStream(tv.id);
+        return webTvHub.showUrl(tv, url);
+      }
+      webTvHub.showUrl(tv, url, { streamed: true }); // confere antes se a TV está online
+      await streamSiteTo(tv, url);
+      return webTvHub.status(tv);
     },
-    resume: async () => webTvHub.home(tv),
-    reload: async () => webTvHub.reloadUrl(tv),
+    resume: async () => {
+      closeSiteStream(tv.id);
+      return webTvHub.home(tv);
+    },
+    reload: async () => {
+      const streamer = siteStreams.get(tv.id);
+      if (!streamer) {
+        return webTvHub.reloadUrl(tv);
+      }
+      streamer.reload();
+      return webTvHub.status(tv);
+    },
     step: unsupported,
     pause: unsupported,
     showScreen: unsupported,
-    paneFrame: unsupported,
-    paneInput: unsupported,
-    paneCopy: unsupported,
+    paneFrame: async (pane) => {
+      if (pane !== 0) {
+        throw new Error('A TV pelo navegador tem um painel só.');
+      }
+      return requireSiteStream(tv).frame();
+    },
+    paneInput: async (raw) => {
+      const input = validatePaneInput(raw);
+      await requireSiteStream(tv).input(input);
+      return webTvHub.status(tv);
+    },
+    paneCopy: async () => requireSiteStream(tv).copy(),
   });
 }
 
@@ -229,6 +295,7 @@ async function removeTv(ctx, id) {
   const tvs = state.tvs.filter((tv) => tv.id !== id);
   const activeTvId = state.activeTvId === id ? (tvs[0]?.id ?? null) : state.activeTvId;
   store.save({ tvs, activeTvId });
+  closeSiteStream(id);
   webTvHub.forget(id);
   pruneIdleImages();
   await syncMonitorPanels();
@@ -322,10 +389,15 @@ async function castOffer(ctx, sdp) {
     throw new Error('Oferta de vídeo inválida.');
   }
   const tv = activeTv(ctx);
-  if (isMonitorTarget(tv)) {
-    throw new Error('Monitor do PC não recebe vídeo pela rede: ele espelha direto.');
+  if (isMonitorTarget(tv) && !ctx.remote) {
+    throw new Error('No próprio PC controlador use “Espelhar no monitor” (sem rede).');
   }
-  const answer = await clientFor(tv).castOffer(sdp);
+  // Monitor: recebe a tela de quem usa a página web; ao terminar, a bandeja deixa de mostrar "transmitindo".
+  const answer = await clientFor(tv).castOffer(sdp, () => {
+    if (castTvId === tv.id) {
+      setCastTarget(null);
+    }
+  });
   setCastTarget(tv.id, ctx.remote ? ctx.session.id : 'local');
   return answer;
 }
@@ -1040,6 +1112,9 @@ if (!app.requestSingleInstanceLock()) {
     webTvHub = createWebTvHub({
       findTvByTokenHash: (hash) => loadState().tvs.find((tv) => isWebTarget(tv) && tv.tokenHash === hash) ?? null,
       idleFor: webTvIdle,
+      // A TV recarregou a página: o site transmitido pelo PC manda o vídeo de novo.
+      onPageReady: (tvId) => siteStreams.get(tvId)?.start()
+        .catch((err) => console.warn('Site transmitido: a TV não recebeu de novo:', err.message)),
     });
     webTv = createWebTvService({
       systemStore,

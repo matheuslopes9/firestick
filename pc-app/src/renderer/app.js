@@ -266,11 +266,16 @@
     fillDiagram(el.tvScreen, 'full', [url ? paneLabel(0, url) : h('span', { class: 'tv-message' }, 'DESCANSO')]);
     setBadge('ok', url ? 'AVULSA' : 'NO AR');
     el.title.textContent = url ? 'Site aberto na TV' : 'Tela de descanso';
-    el.sub.textContent = url ? hostLabel(url) : 'TV pelo navegador · abra um link abaixo ou transmita';
+    el.sub.textContent = url
+      ? `${hostLabel(url)}${status.streamed ? ' · aberto no PC e transmitido' : ''}`
+      : 'TV pelo navegador · abra um link abaixo ou transmita';
     el.resume.hidden = !url;
     el.resume.textContent = 'Voltar ao descanso';
     el.stopCast.hidden = true;
     setTransport({ enabled: false, paused: false, canStep: false });
+    // Site aberto pelo PC (não abre direto na TV): dá para clicar, digitar e fazer login nele.
+    document.body.dataset.webStreamed = String(Boolean(url && status.streamed));
+    el.control.disabled = !(url && status.streamed);
     setPill('online', `${activeTv()?.name} · conectada`);
     editor.setLive(-1);
   }

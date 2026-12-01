@@ -234,6 +234,29 @@ function createPanelRunner({ panels, display, surface, timers = { setTimeout, cl
       await surface.mirror(sourceId);
       return status();
     },
+    /**
+     * Recebe por WebRTC a tela de quem usa a página web (o monitor vira receptor).
+     * onEnded: a conexão caiu ou quem enviou parou.
+     */
+    async castOffer(sdp, onEnded = () => {}) {
+      mirroring = true;
+      clearTimers();
+      try {
+        return await surface.receive(sdp, () => {
+          if (mirroring) {
+            mirroring = false;
+            surface.stopMirror();
+            render();
+            onEnded();
+          }
+        });
+      } catch (err) {
+        mirroring = false;
+        surface.stopMirror();
+        render();
+        throw new PanelError(`O monitor não conseguiu receber o vídeo: ${err.message}`);
+      }
+    },
     async stopMirror() {
       if (mirroring) {
         mirroring = false;

@@ -43,6 +43,8 @@
       browser: document.getElementById('cast-browser'),
       secure: document.getElementById('cast-secure'),
       secureLink: document.getElementById('cast-secure-link'),
+      origin: document.getElementById('cast-origin'),
+      origins: [...document.querySelectorAll('#cast-origin [data-origin]')],
     };
     /** Pela página web, para uma TV pela rede: transmite a tela do computador de quem usa. */
     const isRemote = window.tv.isRemote === true;
@@ -52,8 +54,11 @@
     let quality = '720';
     let state = 'idle';
     let tvStats = null;
+    /** Destino é um monitor do PC controlador. */
     let mirrorMode = false;
     let mirroring = false;
+    /** Pela página web, para um monitor: a tela de quem usa ('browser') ou espelhar uma do PC controlador. */
+    let origin = 'browser';
     let statsTimer = null;
     const STATS_INTERVAL_MS = 2000;
     const LIMITATION_LABELS = Object.freeze({ cpu: 'CPU do PC', bandwidth: 'rede', other: 'outro motivo' });
@@ -111,11 +116,13 @@
       }
     }
 
-    const browserMode = () => isRemote && !mirrorMode;
+    const browserMode = () => isRemote && (!mirrorMode || origin === 'browser');
+    /** Espelho local: uma tela/janela do próprio PC controlador vai direto para o monitor. */
+    const mirrorActive = () => mirrorMode && !browserMode();
 
     function setUi(next, detail) {
       state = next;
-      const table = mirrorMode ? MIRROR_UI : (browserMode() ? BROWSER_CAST_UI : CAST_UI);
+      const table = mirrorActive() ? MIRROR_UI : (browserMode() ? BROWSER_CAST_UI : CAST_UI);
       const ui = table[next];
       el.button.dataset.state = next;
       el.button.disabled = next === 'connecting';
@@ -135,6 +142,8 @@
       const browser = browserMode();
       document.body.dataset.browserCast = String(browser);
       el.browser.hidden = !browser;
+      el.origin.hidden = !(isRemote && mirrorMode);
+      el.networkOptions.forEach((node) => { if (node) node.hidden = mirrorActive(); });
       el.secure.hidden = !browser || canCastFromBrowser;
       if (browser && !canCastFromBrowser) {
         const url = `https://${window.location.host}/`;
@@ -265,7 +274,7 @@
         toast('Escolha uma tela ou janela primeiro.', 'error');
         return;
       }
-      if (mirrorMode) {
+      if (mirrorActive()) {
         await startMirror();
       } else {
         await sender.start({ sourceId: selectedId, audio: el.audio.checked, quality });
@@ -280,12 +289,26 @@
         return;
       }
       mirrorMode = nextMode;
-      el.networkOptions.forEach((node) => { if (node) node.hidden = mirrorMode; });
       if (state !== 'live' && state !== 'connecting') {
         setUi('idle');
+      } else {
+        applyRemoteLimit();
       }
-      if (mirrorMode && isRemote) {
+      if (mirrorActive() && isRemote) {
         refresh(); // na página web a lista do PC controlador só é carregada para espelhar
+      }
+    }
+
+    function setOrigin(next) {
+      if (state === 'live' || state === 'connecting') {
+        toast('Pare a transmissão antes de trocar.', 'error');
+        return;
+      }
+      origin = next;
+      el.origins.forEach((button) => button.setAttribute('aria-checked', String(button.dataset.origin === next)));
+      setUi('idle');
+      if (mirrorActive()) {
+        refresh();
       }
     }
 
@@ -294,6 +317,7 @@
       el.quality.forEach((other) => other.setAttribute('aria-checked', String(other === button)));
     }));
     el.button.addEventListener('click', toggle);
+    el.origins.forEach((button) => button.addEventListener('click', () => setOrigin(button.dataset.origin)));
     el.refresh.addEventListener('click', refresh);
     el.identify.addEventListener('click', identifyMonitors);
 

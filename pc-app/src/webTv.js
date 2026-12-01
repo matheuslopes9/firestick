@@ -94,11 +94,12 @@ function cleanStats(input) {
  *   randomBytes?: (n: number) => Buffer,
  *   pollTimeoutMs?: number,
  *   answerTimeoutMs?: number,
- * }} options
+ *   onPageReady?: (tvId: string) => void,
+ * }} options  onPageReady: a página da TV abriu/recarregou (o site transmitido precisa de nova oferta)
  */
 function createWebTvHub({
   findTvByTokenHash, idleFor, now = Date.now, randomBytes = crypto.randomBytes,
-  pollTimeoutMs = POLL_TIMEOUT_MS, answerTimeoutMs = ANSWER_TIMEOUT_MS,
+  pollTimeoutMs = POLL_TIMEOUT_MS, answerTimeoutMs = ANSWER_TIMEOUT_MS, onPageReady = () => {},
 }) {
   /** pairId → { code, ip, createdAt, token, tokenHash, tvId, name, waiter } */
   const pairings = new Map();
@@ -238,7 +239,7 @@ function createWebTvHub({
     if (!channel) {
       channel = {
         queue: [], waiter: null, clientId: null, lastSeen: 0, idleSent: null,
-        cast: 'idle', stats: null, offer: null, url: null,
+        cast: 'idle', stats: null, offer: null, url: null, urlStreamed: false, castKind: null,
       };
       channels.set(tvId, channel);
     }
@@ -298,7 +299,10 @@ function createWebTvHub({
       queueIdle(tv.id, channel, { force: true });
       push(channel, { type: 'hello', name: tv.name });
       if (channel.url) {
-        push(channel, { type: 'url', url: channel.url });
+        push(channel, { type: 'url', url: channel.url, streamed: channel.urlStreamed });
+        if (channel.urlStreamed) {
+          setTimeout(() => onPageReady(tv.id), 0);
+        }
       }
     } else {
       channel.waiter?.([]);
@@ -336,8 +340,11 @@ function createWebTvHub({
     }
   }
 
-  /** PC → TV: oferta SDP; resolve com a resposta da página ({sdp}). */
-  function offer(tv, sdp) {
+  /**
+   * PC → TV: oferta SDP; resolve com a resposta da página ({sdp}).
+   * kind 'site': vídeo do site transmitido pelo PC (não conta como "transmitindo a tela").
+   */
+  function offer(tv, sdp, { kind = 'screen' } = {}) {
     if (typeof sdp !== 'string' || !sdp || sdp.length > MAX_SDP_LENGTH) {
       throw new WebTvError('Oferta de vídeo inválida.');
     }
@@ -356,6 +363,7 @@ function createWebTvHub({
       }, answerTimeoutMs);
       channel.offer = { id, resolve, reject, timer };
       channel.cast = 'connecting';
+      channel.castKind = kind;
       push(channel, { type: 'offer', id, sdp });
     });
   }
@@ -409,11 +417,15 @@ function createWebTvHub({
     return channel;
   }
 
-  /** Abre um site na TV (por cima da tela de descanso) até voltar ao descanso. */
-  function showUrl(tv, url) {
+  /**
+   * Abre um site na TV (por cima da tela de descanso) até voltar ao descanso.
+   * streamed: o site não abre em iframe; o PC abre e manda o vídeo (oferta 'site').
+   */
+  function showUrl(tv, url, { streamed = false } = {}) {
     const channel = onlineChannel(tv);
     channel.url = url;
-    push(channel, { type: 'url', url });
+    channel.urlStreamed = streamed;
+    push(channel, { type: 'url', url, streamed });
     return status(tv);
   }
 
@@ -430,6 +442,7 @@ function createWebTvHub({
   function home(tv) {
     const channel = onlineChannel(tv);
     channel.url = null;
+    channel.urlStreamed = false;
     push(channel, { type: 'home' });
     return status(tv);
   }
@@ -460,10 +473,13 @@ function createWebTvHub({
     if (!isOnline(channel)) {
       throw new WebTvError(`“${tv.name}” offline: abra o endereço deste PC no navegador da TV.`, 503);
     }
+    const live = channel.cast === 'active' || channel.cast === 'connecting';
+    const screenCast = live && channel.castKind !== 'site';
     return {
       kind: 'web',
-      casting: channel.cast === 'active' || channel.cast === 'connecting',
-      castStats: channel.stats,
+      casting: screenCast,
+      castStats: screenCast ? channel.stats : null,
+      streamed: channel.urlStreamed,
       mode: channel.url ? 'url' : 'idle',
       screenCount: 0,
       urls: channel.url ? [channel.url] : [],

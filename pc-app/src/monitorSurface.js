@@ -7,14 +7,12 @@
  */
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { BrowserWindow, WebContentsView, session } = require('electron');
+const { BrowserWindow, WebContentsView } = require('electron');
 const { paneBounds } = require('./layouts');
+const { keepInPage, pageCopy, pageFrame, pageInput, panelSession } = require('./pageControl');
 
-const PANEL_PARTITION = 'persist:paineis-monitor';
 const PANE_GAP_PX = 4;
 const MAX_PANES = 4;
-const FRAME_JPEG_QUALITY = 70;
-const WHEEL_PIXELS_PER_NOTCH = 100;
 const BACKGROUND = '#0a0d12';
 const RENDERER_DIR = path.join(__dirname, 'renderer');
 const GUIDE_VISIBLE_MS = 8000;
@@ -25,51 +23,6 @@ function fitArea(width, height, display) {
   const h = Math.round(height * display.vertical / 100);
   return { x: Math.round((width - w) / 2), y: Math.round((height - h) / 2), width: w, height: h };
 }
-
-/** Teclas do controle remoto → teclas do Electron (sendInputEvent). */
-const KEY_CODES = Object.freeze({
-  enter: 'Enter', tab: 'Tab', backspace: 'Backspace', delete: 'Delete', escape: 'Escape',
-  up: 'Up', down: 'Down', left: 'Left', right: 'Right',
-});
-
-const isWebUrl = (url) => /^https?:\/\//i.test(url);
-
-let panelSessionReady = false;
-
-/** Sessão das páginas dos painéis: sem permissões especiais nem downloads. */
-function panelSession() {
-  const ses = session.fromPartition(PANEL_PARTITION);
-  if (!panelSessionReady) {
-    ses.setPermissionRequestHandler((_wc, permission, callback) => callback(permission === 'fullscreen'));
-    ses.on('will-download', (event) => event.preventDefault());
-    panelSessionReady = true;
-  }
-  return ses;
-}
-
-/** JS que devolve o texto selecionado na página (nunca de campo de senha). */
-const SELECTED_TEXT_JS = `(() => {
-  const el = document.activeElement;
-  if (el && el.type === 'password') return '';
-  if (el && typeof el.selectionStart === 'number' && typeof el.value === 'string') {
-    return el.value.slice(el.selectionStart, el.selectionEnd);
-  }
-  return String(window.getSelection() || '');
-})()`;
-
-/** Seleciona tudo no campo em foco ou, sem campo, na página inteira. */
-const SELECT_ALL_JS = `(() => {
-  const el = document.activeElement;
-  if (el && /^(INPUT|TEXTAREA)$/.test(el.tagName) && typeof el.select === 'function') {
-    el.select();
-    return;
-  }
-  const range = document.createRange();
-  range.selectNodeContents(document.body);
-  const selection = window.getSelection();
-  selection.removeAllRanges();
-  selection.addRange(range);
-})()`;
 
 function createPane(win) {
   const view = new WebContentsView({
@@ -83,13 +36,7 @@ function createPane(win) {
   });
   view.setBackgroundColor('#ffffff');
   const wc = view.webContents;
-  // Links que abririam janela nova abrem no próprio painel.
-  wc.setWindowOpenHandler(({ url }) => {
-    if (isWebUrl(url)) {
-      wc.loadURL(url);
-    }
-    return { action: 'deny' };
-  });
+  keepInPage(wc);
   const pane = { view, url: null, zoom: 0, cssKey: null };
   wc.on('dom-ready', () => applyZoom(pane));
   win.contentView.addChildView(view);
@@ -240,72 +187,16 @@ function createMonitorSurface({ bounds, title, idle = null }) {
     return panes.slice(0, screen?.panes.length ?? 0);
   }
 
-  function sendKey(wc, key) {
-    if (key === 'selectall') {
-      // Pela página: o atalho do Chromium não age com a janela sem foco.
-      wc.executeJavaScript(SELECT_ALL_JS).catch(() => {});
-      return;
-    }
-    const keyCode = KEY_CODES[key];
-    wc.sendInputEvent({ type: 'keyDown', keyCode });
-    if (key === 'enter') {
-      wc.sendInputEvent({ type: 'char', keyCode: '\r' });
-    }
-    wc.sendInputEvent({ type: 'keyUp', keyCode });
-  }
-
-  async function paneInput(index, input) {
+  function paneInput(index, input) {
     const { view } = paneAt(index);
-    const wc = view.webContents;
-    const { width, height } = view.getBounds();
-    const x = Math.round((input.x ?? 0) * width);
-    const y = Math.round((input.y ?? 0) * height);
-    switch (input.action) {
-      case 'tap':
-        wc.sendInputEvent({ type: 'mouseMove', x, y });
-        wc.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 });
-        wc.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1 });
-        break;
-      case 'scroll':
-        wc.sendInputEvent({ type: 'mouseWheel', x, y, deltaX: 0, deltaY: -input.notches * WHEEL_PIXELS_PER_NOTCH, canScroll: true });
-        break;
-      case 'text':
-        await wc.insertText(input.text);
-        break;
-      case 'key':
-        sendKey(wc, input.key);
-        break;
-      case 'back':
-        if (wc.navigationHistory.canGoBack()) {
-          wc.navigationHistory.goBack();
-        }
-        break;
-      case 'reload':
-        wc.reload();
-        break;
-      default:
-        throw new Error('Ação de controle desconhecida.');
-    }
+    return pageInput(view.webContents, view.getBounds(), input);
   }
 
-  async function paneFrame(index) {
-    const image = await paneAt(index).view.webContents.capturePage();
-    const size = image.getSize();
-    return {
-      mime: 'image/jpeg',
-      width: size.width,
-      height: size.height,
-      data: image.toJPEG(FRAME_JPEG_QUALITY).toString('base64'),
-    };
-  }
+  const paneFrame = (index) => pageFrame(paneAt(index).view.webContents);
+  const paneCopy = (index) => pageCopy(paneAt(index).view.webContents);
 
-  async function paneCopy(index) {
-    const text = await paneAt(index).view.webContents.executeJavaScript(SELECTED_TEXT_JS);
-    return { text: typeof text === 'string' ? text : '' };
-  }
-
-  /** Espelho: página local que mostra ao vivo a tela/janela escolhida do PC. */
-  function mirror(sourceId) {
+  /** Camada por cima dos painéis (espelho ou vídeo recebido), já carregando a página dada. */
+  function openMirrorView(file, query) {
     stopMirror();
     mirrorView = new WebContentsView({
       webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false },
@@ -317,7 +208,28 @@ function createMonitorSurface({ bounds, title, idle = null }) {
       win.contentView.addChildView(guideView); // continua por cima
     }
     layout();
-    return mirrorView.webContents.loadFile(path.join(RENDERER_DIR, 'mirror.html'), { query: { source: sourceId } });
+    const view = mirrorView;
+    return view.webContents.loadFile(path.join(RENDERER_DIR, file), query ? { query } : undefined).then(() => view);
+  }
+
+  /** Espelho: página local que mostra ao vivo a tela/janela escolhida do PC. */
+  function mirror(sourceId) {
+    return openMirrorView('mirror.html', { source: sourceId });
+  }
+
+  /**
+   * Recebe a tela de outro computador (página web em https) por WebRTC.
+   * @returns {Promise<{ sdp: string }>} a resposta para o navegador que enviou
+   */
+  async function receive(sdp, onEnded) {
+    const view = await openMirrorView('cast-receive.html');
+    view.webContents.on('page-title-updated', (_event, title) => {
+      if (title === 'ended' && mirrorView === view) {
+        onEnded();
+      }
+    });
+    const answer = await view.webContents.executeJavaScript(`window.acceptOffer(${JSON.stringify(sdp)})`, true);
+    return { sdp: answer };
   }
 
   function stopMirror() {
@@ -339,6 +251,7 @@ function createMonitorSurface({ bounds, title, idle = null }) {
     paneInput,
     paneCopy,
     mirror,
+    receive,
     stopMirror,
     setFit,
     /** Troca a imagem da tela de descanso (o fundo da janela, visível quando não há telas). */

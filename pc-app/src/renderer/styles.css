@@ -535,27 +535,29 @@ input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer;
 .remote-body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 18px; padding: 18px; }
 .remote-frame {
   position: relative; display: grid; place-items: center;
-  min-height: 360px; max-height: calc(100vh - 170px);
+  min-height: 360px; max-height: calc(100vh - 206px);
   background: #05070a; border: 2px solid var(--line); border-radius: var(--r-md);
   overflow: hidden; outline: none; transition: border-color var(--fast) var(--ease);
 }
 .remote-frame:focus { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
-.remote-frame img { display: block; max-width: 100%; max-height: calc(100vh - 174px); cursor: crosshair; user-select: none; -webkit-user-drag: none; }
+.remote-frame img { display: block; max-width: 100%; max-height: calc(100vh - 210px); cursor: crosshair; user-select: none; -webkit-user-drag: none; }
 .remote-loading {
   position: absolute; inset: auto 12px 12px auto; padding: 6px 10px; border-radius: var(--r-sm);
   background: rgba(10, 13, 18, 0.85); color: var(--muted); font: 12px var(--font-mono);
 }
+.remote-stage { display: grid; gap: 10px; justify-items: center; min-width: 0; }
+.remote-stage .remote-frame { width: 100%; }
 .kbd-badge {
-  position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
   padding: 6px 12px; border-radius: 999px; pointer-events: none; white-space: nowrap;
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis;
   font: 600 12px/1 var(--font-mono); letter-spacing: 0.02em;
   background: rgba(10, 13, 18, 0.85); color: var(--muted); border: 1px solid var(--line-strong);
   transition: background var(--fast) var(--ease), color var(--fast) var(--ease);
 }
 .kbd-badge .kbd-on { display: none; }
-.remote-frame:focus .kbd-badge { background: var(--accent); color: #fff; border-color: transparent; }
-.remote-frame:focus .kbd-badge .kbd-on { display: inline; }
-.remote-frame:focus .kbd-badge .kbd-off { display: none; }
+.remote-frame:focus ~ .kbd-badge { background: var(--accent); color: #fff; border-color: transparent; }
+.remote-frame:focus ~ .kbd-badge .kbd-on { display: inline; }
+.remote-frame:focus ~ .kbd-badge .kbd-off { display: none; }
 
 .ripple {
   position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%;

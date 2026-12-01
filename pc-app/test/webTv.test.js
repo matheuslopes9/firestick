@@ -189,7 +189,7 @@ test('site avulso: abre por cima do descanso, volta a aparecer se a página reca
   const shown = hub.showUrl(tv, 'https://exemplo.com/');
   assert.equal(shown.mode, 'url');
   assert.deepEqual(shown.urls, ['https://exemplo.com/']);
-  assert.deepEqual(await hub.poll(tv, 'pagina-0001'), [{ type: 'url', url: 'https://exemplo.com/' }]);
+  assert.deepEqual(await hub.poll(tv, 'pagina-0001'), [{ type: 'url', url: 'https://exemplo.com/', streamed: false }]);
   hub.reloadUrl(tv);
   assert.deepEqual(await hub.poll(tv, 'pagina-0001'), [{ type: 'url', url: 'https://exemplo.com/', reload: true }]);
   // TV recarregou o navegador: recebe o site de novo depois do descanso e do nome.
@@ -198,6 +198,43 @@ test('site avulso: abre por cima do descanso, volta a aparecer se a página reca
   assert.equal(hub.home(tv).mode, 'idle');
   assert.deepEqual(await hub.poll(tv, 'pagina-0002'), [{ type: 'home' }]);
   assert.deepEqual(hub.status(tv).urls, []);
+});
+
+test('site aberto pelo PC: o vídeo não conta como transmissão e a TV recarregada pede nova oferta', async () => {
+  const ready = [];
+  let clock = 0;
+  const tvs = [];
+  const hub = createWebTvHub({
+    findTvByTokenHash: (h) => tvs.find((tv) => tv.tokenHash === h) ?? null,
+    idleFor: () => ({ id: null, fit: 'cover' }),
+    now: () => clock,
+    pollTimeoutMs: 500,
+    answerTimeoutMs: 500,
+    onPageReady: (id) => ready.push(id),
+  });
+  const { pairId, code } = hub.hello('x');
+  const found = hub.findPairing(code);
+  const tv = { id: 'tv-1', name: 'Sala', tokenHash: found.tokenHash };
+  tvs.push(tv);
+  hub.confirmPairing(found.pairId, tv);
+  await hub.waitPairing(pairId);
+  await hub.poll(tv, 'pagina-0001');
+  hub.showUrl(tv, 'https://painel/', { streamed: true });
+  const offered = hub.offer(tv, 'v=0 site', { kind: 'site' });
+  const messages = await hub.poll(tv, 'pagina-0001');
+  assert.deepEqual(messages.map((m) => m.type), ['url', 'offer']);
+  assert.equal(messages[0].streamed, true);
+  hub.answer(tv, 'pagina-0001', { id: messages[1].id, sdp: 'v=0 r' });
+  await offered;
+  hub.report(tv, 'pagina-0001', { state: 'active', stats: { fps: 30 } });
+  const status = hub.status(tv);
+  assert.equal(status.casting, false);
+  assert.equal(status.streamed, true);
+  assert.equal(status.castStats, null);
+  assert.deepEqual(status.urls, ['https://painel/']);
+  await hub.poll(tv, 'pagina-0002');
+  await new Promise((r) => setTimeout(r, 5));
+  assert.deepEqual(ready, ['tv-1']);
 });
 
 test('frameBlockReason reconhece sites que não deixam abrir em iframe', () => {
