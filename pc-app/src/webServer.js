@@ -410,6 +410,12 @@ function createWebServer({
     if (!isAllowedHost(req.headers.host, names)) {
       throw new HttpError(421, 'Endereço não reconhecido. Abra pelo IP deste PC ou cadastre esse nome em Sistema → Endereço personalizado (DNS).');
     }
+    // Com certificado, quem abre por http:// vai para https:// (mesma porta): só assim o
+    // navegador deixa transmitir a tela. POST de página antiga ainda aberta segue funcionando.
+    if (req.method === 'GET' && server?.secure && !req.socket.encrypted) {
+      send(res, 302, '', { Location: `https://${req.headers.host}${req.url}` });
+      return;
+    }
     let pathname;
     try {
       pathname = new URL(req.url, 'http://local').pathname;

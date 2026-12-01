@@ -46,8 +46,12 @@ test('a página atende http:// e https:// na mesma porta', async (t) => {
   const port = await server.listen(0, '127.0.0.1', createSelfSignedCert(['127.0.0.1']));
   t.after(() => server.close());
 
-  const plain = await fetch(`http://127.0.0.1:${port}/api/session`);
-  assert.equal((await plain.json()).data.hasPassword, true);
+  // http:// manda para https:// (mesmo endereço e porta); POST antigo ainda é atendido.
+  const plain = await fetch(`http://127.0.0.1:${port}/index.html?x=1`, { redirect: 'manual' });
+  assert.equal(plain.status, 302);
+  assert.equal(plain.headers.get('location'), `https://127.0.0.1:${port}/index.html?x=1`);
+  const post = await fetch(`http://127.0.0.1:${port}/api/logout`, { method: 'POST', headers: { 'X-TV-Painel': '1' } });
+  assert.equal(post.status, 200);
 
   const secure = await new Promise((resolve, reject) => {
     https.get(`https://127.0.0.1:${port}/api/session`, { rejectUnauthorized: false }, (res) => {

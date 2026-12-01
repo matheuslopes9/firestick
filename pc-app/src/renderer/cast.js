@@ -39,7 +39,8 @@
       button: document.getElementById('cast-button'),
       buttonText: document.getElementById('cast-button-text'),
       status: document.getElementById('cast-status'),
-      networkOptions: [document.querySelector('#tab-cast .switch'), document.querySelector('#tab-cast .segmented')],
+      // Som e qualidade (barra de baixo): só para transmissão pela rede; o espelho local não usa.
+      networkOptions: [document.querySelector('#tab-cast .cast-bar .switch'), document.querySelector('#tab-cast .cast-bar .segmented')],
       browser: document.getElementById('cast-browser'),
       secure: document.getElementById('cast-secure'),
       secureLink: document.getElementById('cast-secure-link'),
@@ -241,8 +242,12 @@
       if (browserMode()) {
         return; // a fonte é escolhida no seletor do navegador
       }
+      el.screens.replaceChildren(h('p', { class: 'sources-empty' }, 'Procurando telas…'));
+      el.windows.replaceChildren(h('p', { class: 'sources-empty' }, 'Procurando janelas…'));
       const sources = await run(() => window.tv.listSources());
       if (!sources) {
+        el.screens.replaceChildren(h('p', { class: 'sources-empty' }, 'Não foi possível listar. Clique em “Atualizar lista”.'));
+        el.windows.replaceChildren();
         return;
       }
       if (!sources.some((source) => source.id === selectedId)) {
