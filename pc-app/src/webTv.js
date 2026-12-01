@@ -300,10 +300,9 @@ function createWebTvHub({
       push(channel, { type: 'hello', name: tv.name });
       if (channel.url) {
         push(channel, { type: 'url', url: channel.url, streamed: channel.urlStreamed });
-        if (channel.urlStreamed) {
-          setTimeout(() => onPageReady(tv.id), 0);
-        }
       }
+      // O PC reenvia o vídeo do site (ou o link guardado, se o app acabou de abrir).
+      setTimeout(() => onPageReady(tv.id), 0);
     } else {
       channel.waiter?.([]);
     }

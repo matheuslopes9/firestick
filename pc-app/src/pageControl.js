@@ -2,12 +2,15 @@
 
 /**
  * Páginas abertas pelo PC controlador (painéis dos monitores e sites transmitidos para a
- * TV pelo navegador): sessão persistente comum e o controle remoto (toque, rolagem,
- * texto, teclas, imagem da página e copiar).
+ * TV pelo navegador): uma sessão persistente por destino (cada monitor/TV com o próprio
+ * login) e o controle remoto (toque, rolagem, texto, teclas, imagem da página e copiar).
  */
+const fs = require('node:fs');
 const { session } = require('electron');
 
-const PANEL_PARTITION = 'persist:paineis-monitor';
+/** Até a 1.4.1 todos os destinos usavam esta sessão (o mesmo login em todos). */
+const LEGACY_PARTITION = 'persist:paineis-monitor';
+const TARGET_ID_PATTERN = /^tv-[a-z0-9-]{1,40}$/;
 const FRAME_JPEG_QUALITY = 70;
 const WHEEL_PIXELS_PER_NOTCH = 100;
 
@@ -19,7 +22,7 @@ const KEY_CODES = Object.freeze({
 
 const isWebUrl = (url) => /^https?:\/\//i.test(url);
 
-let panelSessionReady = false;
+const readySessions = new Set();
 /** Páginas que o próprio app transmite (site para a TV pelo navegador): só elas podem ser capturadas. */
 const capturable = new Set();
 
@@ -36,17 +39,70 @@ function allowCaptureOf(wc) {
 const isAppCapture = (wc, permission, details) => permission === 'media'
   && capturable.has(wc?.id) && (details?.mediaTypes?.length ?? 0) === 0;
 
-/** Sessão das páginas: login salvo entre reinícios, sem permissões especiais nem downloads. */
-function panelSession() {
-  const ses = session.fromPartition(PANEL_PARTITION);
-  if (!panelSessionReady) {
+function partitionFor(targetId) {
+  if (!TARGET_ID_PATTERN.test(String(targetId ?? ''))) {
+    throw new Error('Destino inválido para a sessão das páginas.');
+  }
+  return `persist:painel-${targetId}`;
+}
+
+/**
+ * Sessão das páginas de um destino (monitor ou TV pelo navegador): login salvo entre
+ * reinícios e separado dos outros destinos, sem permissões especiais nem downloads.
+ */
+function panelSession(targetId) {
+  const partition = partitionFor(targetId);
+  const ses = session.fromPartition(partition);
+  if (!readySessions.has(partition)) {
     ses.setPermissionRequestHandler((wc, permission, callback, details) => {
       callback(permission === 'fullscreen' || isAppCapture(wc, permission, details));
     });
     ses.on('will-download', (event) => event.preventDefault());
-    panelSessionReady = true;
+    readySessions.add(partition);
   }
   return ses;
+}
+
+/** Destino removido: apaga o login e os dados dele (o id pode ser reaproveitado depois). */
+async function clearTargetSession(targetId) {
+  await session.fromPartition(partitionFor(targetId)).clearStorageData().catch(() => {});
+}
+
+function cookieUrl(cookie) {
+  const host = String(cookie.domain ?? '').replace(/^\./, '');
+  return `${cookie.secure ? 'https' : 'http'}://${host}${cookie.path ?? '/'}`;
+}
+
+/**
+ * Uma vez só (marcador em markerFile): copia os cookies da sessão comum antiga para cada
+ * destino que já existia, para ninguém ficar deslogado ao separar os logins.
+ */
+async function migrateLegacyLogins(targetIds, markerFile, logger = console) {
+  if (fs.existsSync(markerFile)) {
+    return;
+  }
+  try {
+    const cookies = await session.fromPartition(LEGACY_PARTITION).cookies.get({});
+    for (const targetId of targetIds) {
+      const jar = session.fromPartition(partitionFor(targetId)).cookies;
+      for (const cookie of cookies) {
+        await jar.set({
+          url: cookieUrl(cookie),
+          name: cookie.name,
+          value: cookie.value,
+          domain: cookie.hostOnly ? undefined : cookie.domain,
+          path: cookie.path,
+          secure: cookie.secure,
+          httpOnly: cookie.httpOnly,
+          expirationDate: cookie.expirationDate,
+          sameSite: cookie.sameSite,
+        }).catch(() => { /* cookie que o Chromium não aceita de volta: segue */ });
+      }
+    }
+    fs.writeFileSync(markerFile, JSON.stringify({ migratedAt: new Date().toISOString(), targets: targetIds }));
+  } catch (err) {
+    logger.warn('Não foi possível copiar os logins antigos dos painéis:', err.message);
+  }
 }
 
 /** Links que abririam janela nova abrem na própria página. */
@@ -150,4 +206,6 @@ async function pageCopy(wc) {
   return { text: typeof text === 'string' ? text : '' };
 }
 
-module.exports = { panelSession, allowCaptureOf, keepInPage, isWebUrl, pageInput, pageFrame, pageCopy };
+module.exports = {
+  panelSession, clearTargetSession, migrateLegacyLogins, allowCaptureOf, keepInPage, isWebUrl, pageInput, pageFrame, pageCopy,
+};

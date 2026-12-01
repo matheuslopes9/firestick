@@ -22,17 +22,18 @@ const STREAM_PAGE = path.join(__dirname, 'renderer', 'site-stream.html');
 /**
  * @param {{
  *   url: string,
+ *   sessionId: string,
  *   offer: (sdp: string) => Promise<{ sdp: string }>,
  *   logger?: Pick<Console, 'warn'>,
  * }} options
  */
-function createSiteStreamer({ url, offer, logger = console }) {
+function createSiteStreamer({ url, sessionId, offer, logger = console }) {
   const site = new BrowserWindow({
     ...SIZE,
     useContentSize: true,
     show: false,
     webPreferences: {
-      session: panelSession(),
+      session: panelSession(sessionId),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,

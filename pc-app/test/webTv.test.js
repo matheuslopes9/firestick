@@ -234,7 +234,8 @@ test('site aberto pelo PC: o vídeo não conta como transmissão e a TV recarreg
   assert.deepEqual(status.urls, ['https://painel/']);
   await hub.poll(tv, 'pagina-0002');
   await new Promise((r) => setTimeout(r, 5));
-  assert.deepEqual(ready, ['tv-1']);
+  // Toda página nova avisa o PC (a primeira e a recarregada).
+  assert.deepEqual(ready, ['tv-1', 'tv-1']);
 });
 
 test('frameBlockReason reconhece sites que não deixam abrir em iframe', () => {

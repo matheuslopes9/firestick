@@ -237,6 +237,8 @@ function validateTv(input) {
     ...connection,
     panels: tryValidate(validatePanels, source.panels, DEFAULT_PANELS),
     idle: normalizeTargetIdle(source.idle),
+    // Site avulso que o PC mostra agora (monitor/TV pelo navegador): volta sozinho ao reiniciar o app.
+    shownUrl: source.shownUrl ? tryValidate(validateUrl, source.shownUrl, null) : null,
   });
 }
 

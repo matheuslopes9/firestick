@@ -86,6 +86,8 @@ Qualquer tela ligada neste PC também vira um painel. Na aba **TVs**, escolha *M
 - **Telas**: o monitor mostra as páginas sozinho, sem espelhar nada.
 - **Transmitir**: com um monitor selecionado, o botão vira *Espelhar no monitor* e mostra nele a tela ou janela escolhida.
 - *Desligar painel* (no cartão do monitor) libera o monitor sem apagar o cadastro. Fechar o app fecha os painéis.
+- **Login separado por monitor**: cada monitor (e cada TV pelo navegador) tem a própria sessão nos sites. Dá para abrir o mesmo site com um usuário diferente em cada um (ex.: o dashboard de cada setor). Para trocar o usuário de um, use *Controlar páginas da TV*, saia do site e entre com o outro login, sem afetar os demais. Ao atualizar para a 1.5.0, cada destino já existente começa com o login que estava em uso (cookies copiados uma vez). Sites que guardam o login fora dos cookies pedem para entrar de novo, uma vez. Remover um destino apaga o login dele.
+- **O site avulso volta sozinho**: o que foi aberto com *Mostrar uma URL agora* num monitor ou numa TV pelo navegador fica guardado e reabre quando o app reinicia (atualização, PC religado). *Voltar ao rodízio/descanso*, trocar de tela ou enviar as telas esquece o link.
 
 ### 4b. TV pelo navegador (Smart TV sem instalar nada)
 

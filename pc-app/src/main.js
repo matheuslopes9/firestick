@@ -16,6 +16,7 @@ const { createAppTray } = require('./tray');
 const { createMonitorQuery, describeDisplays } = require('./monitors');
 const { createPanelRunner, validatePaneInput } = require('./panelRunner');
 const { createSiteStreamer } = require('./siteStreamer');
+const { clearTargetSession, migrateLegacyLogins } = require('./pageControl');
 const { createMonitorSurface } = require('./monitorSurface');
 const { createSystemStore } = require('./systemSettings');
 const { createRemoteAccess } = require('./remoteAccess');
@@ -133,7 +134,7 @@ async function streamSiteTo(tv, url) {
   if (streamer) {
     streamer.setUrl(url);
   } else {
-    streamer = createSiteStreamer({ url, offer: (sdp) => webTvHub.offer(tv, sdp, { kind: 'site' }) });
+    streamer = createSiteStreamer({ url, sessionId: tv.id, offer: (sdp) => webTvHub.offer(tv, sdp, { kind: 'site' }) });
     siteStreams.set(tv.id, streamer);
   }
   try {
@@ -169,6 +170,7 @@ function webTvClient(tv) {
       if (siteStreams.has(tv.id)) {
         closeSiteStream(tv.id);
         webTvHub.home(tv);
+        rememberShown(tv.id, null);
       }
       return webTvHub.offer(tv, sdp);
     },
@@ -260,6 +262,7 @@ async function saveTv(ctx, input) {
     enabled: existing?.enabled ?? true,
     panels: existing?.panels,
     idle: existing?.idle,
+    shownUrl: existing?.shownUrl,
     tokenHash: pairing?.tokenHash ?? existing?.tokenHash,
   });
   const duplicate = isMonitorTarget(tv)
@@ -297,6 +300,7 @@ async function removeTv(ctx, id) {
   store.save({ tvs, activeTvId });
   closeSiteStream(id);
   webTvHub.forget(id);
+  clearTargetSession(id); // o login daquele destino some junto (o id pode ser reaproveitado)
   pruneIdleImages();
   await syncMonitorPanels();
   return publicState(ctx);
@@ -332,7 +336,13 @@ async function savePanels(ctx, input) {
   if (isWebTarget(tv)) {
     await webTvClient(tv).setPanels(); // explica que não tem rodízio
   }
-  store.save({ ...state, tvs: state.tvs.map((item) => (item.id === tv.id ? { ...item, panels } : item)) });
+  // No monitor, enviar as telas fecha o site avulso (volta ao rodízio).
+  store.save({
+    ...state,
+    tvs: state.tvs.map((item) => (item.id === tv.id
+      ? { ...item, panels, shownUrl: isMonitorTarget(item) ? null : item.shownUrl }
+      : item)),
+  });
   try {
     await clientFor(tv).setPanels(panels);
   } catch (err) {
@@ -523,9 +533,12 @@ async function syncNow() {
       continue;
     }
     stopRunner(tv.id);
-    const surface = createMonitorSurface({ bounds: display.bounds, title: tv.name, idle: surfaceIdle(idle) });
+    const surface = createMonitorSurface({ bounds: display.bounds, title: tv.name, idle: surfaceIdle(idle), sessionId: tv.id });
     const runner = createPanelRunner({ panels: tv.panels, display: tv.display, surface });
     panelRunners.set(tv.id, { runner, surface, displayId, bounds: display.bounds, idleKey: idleKey(idle) });
+    if (tv.shownUrl) {
+      await runner.show(tv.shownUrl); // o site avulso de antes do reinício volta
+    }
   }
   [...panelRunners.keys()].filter((id) => !wanted.has(id)).forEach(stopRunner);
 }
@@ -919,6 +932,58 @@ function sanitizePaneInput(input) {
   return clean;
 }
 
+// ---- Site avulso guardado (volta sozinho quando o app reinicia) ----------------------
+
+/** Guarda (ou apaga, com null) o site avulso que o PC mostra num monitor/TV pelo navegador. */
+function rememberShown(tvId, url) {
+  const state = loadState();
+  const tv = state.tvs.find((item) => item.id === tvId);
+  // Fire TV guarda o próprio estado no aparelho: só monitor e TV pelo navegador dependem do PC.
+  if (!tv || isAppTarget(tv) || (tv.shownUrl ?? null) === url) {
+    return;
+  }
+  store.save({ ...state, tvs: state.tvs.map((item) => (item.id === tvId ? { ...item, shownUrl: url } : item)) });
+}
+
+async function showUrl(ctx, url) {
+  const tv = activeTv(ctx);
+  const clean = assertWebSafeUrl(ctx, validateUrl(url));
+  const status = await clientFor(tv).show(clean);
+  rememberShown(tv.id, clean);
+  return status;
+}
+
+/** Sai do site avulso (rodízio no monitor, descanso na TV pelo navegador) e esquece o link. */
+async function leaveUrl(ctx, action) {
+  const tv = activeTv(ctx);
+  const status = await action(clientFor(tv));
+  rememberShown(tv.id, null);
+  return status;
+}
+
+/** A página da TV pelo navegador abriu: reenvia o vídeo do site ou restaura o link guardado. */
+function onWebTvPageReady(tvId) {
+  const streamer = siteStreams.get(tvId);
+  if (streamer) {
+    streamer.start().catch((err) => console.warn('Site transmitido: a TV não recebeu de novo:', err.message));
+    return;
+  }
+  const tv = loadState().tvs.find((item) => item.id === tvId && isWebTarget(item));
+  if (!tv?.shownUrl) {
+    return;
+  }
+  let current = null;
+  try {
+    current = webTvHub.status(tv);
+  } catch {
+    return; // a página já saiu de novo
+  }
+  if (current.urls.length === 0) {
+    webTvClient(tv).show(tv.shownUrl)
+      .catch((err) => console.warn(`Não foi possível reabrir o site em “${tv.name}”:`, err.message));
+  }
+}
+
 /**
  * Tudo o que a interface pode pedir: nome → (contexto do cliente, ...argumentos).
  * Os nomes são os mesmos de window.tv (preload.js e web-api.js).
@@ -935,12 +1000,12 @@ const API = Object.freeze({
   statusAll: () => statusAll(),
   savePanels,
   status: (ctx) => tvClient(ctx).status(),
-  show: (ctx, url) => tvClient(ctx).show(assertWebSafeUrl(ctx, validateUrl(url))),
-  resume: (ctx) => tvClient(ctx).resume(),
+  show: showUrl,
+  resume: (ctx) => leaveUrl(ctx, (client) => client.resume()),
   reload: (ctx) => tvClient(ctx).reload(),
-  step: (ctx, delta) => tvClient(ctx).step(requireInteger(delta, -20, 20, 'Passo')),
+  step: (ctx, delta) => leaveUrl(ctx, (client) => client.step(requireInteger(delta, -20, 20, 'Passo'))),
   pause: (ctx, paused) => tvClient(ctx).pause(Boolean(paused)),
-  showScreen: (ctx, index) => tvClient(ctx).showScreen(requireInteger(index, 0, LIMITS.MAX_SCREENS - 1, 'Tela')),
+  showScreen: (ctx, index) => leaveUrl(ctx, (client) => client.showScreen(requireInteger(index, 0, LIMITS.MAX_SCREENS - 1, 'Tela'))),
   paneFrame: (ctx, pane) => tvClient(ctx).paneFrame(requireInteger(pane, 0, MAX_PANE_INDEX, 'Painel')),
   paneInput: (ctx, input) => tvClient(ctx).paneInput(sanitizePaneInput(input)),
   paneCopy: (ctx, pane) => tvClient(ctx).paneCopy(requireInteger(pane, 0, MAX_PANE_INDEX, 'Painel')),
@@ -1112,9 +1177,7 @@ if (!app.requestSingleInstanceLock()) {
     webTvHub = createWebTvHub({
       findTvByTokenHash: (hash) => loadState().tvs.find((tv) => isWebTarget(tv) && tv.tokenHash === hash) ?? null,
       idleFor: webTvIdle,
-      // A TV recarregou a página: o site transmitido pelo PC manda o vídeo de novo.
-      onPageReady: (tvId) => siteStreams.get(tvId)?.start()
-        .catch((err) => console.warn('Site transmitido: a TV não recebeu de novo:', err.message)),
+      onPageReady: onWebTvPageReady,
     });
     webTv = createWebTvService({
       systemStore,
@@ -1130,7 +1193,10 @@ if (!app.requestSingleInstanceLock()) {
     createWindow({ hidden: startsInTray() });
     createTray();
     watchDisplays();
-    syncMonitorPanels();
+    // Uma vez: cada monitor/TV pelo navegador ganha o próprio login, copiado da sessão comum antiga.
+    const loginTargets = loadState().tvs.filter((tv) => !isAppTarget(tv)).map((tv) => tv.id);
+    migrateLegacyLogins(loginTargets, path.join(settingsDir, 'logins-separados.json'))
+      .finally(() => syncMonitorPanels());
     remoteAccess.apply();
     webTv.apply();
     scheduleUpdateChecks();

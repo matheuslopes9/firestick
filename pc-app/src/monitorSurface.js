@@ -24,10 +24,10 @@ function fitArea(width, height, display) {
   return { x: Math.round((width - w) / 2), y: Math.round((height - h) / 2), width: w, height: h };
 }
 
-function createPane(win) {
+function createPane(win, sessionId) {
   const view = new WebContentsView({
     webPreferences: {
-      session: panelSession(),
+      session: panelSession(sessionId),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -66,9 +66,10 @@ function idleQuery(title, idle) {
 }
 
 /**
- * @param {{ bounds: Electron.Rectangle, title: string, idle?: { file: string|null, fit: string } }} options
+ * @param {{ bounds: Electron.Rectangle, title: string, idle?: { file: string|null, fit: string }, sessionId: string }} options
+ *   sessionId: id do destino (cada monitor tem o próprio login nas páginas)
  */
-function createMonitorSurface({ bounds, title, idle = null }) {
+function createMonitorSurface({ bounds, title, idle = null, sessionId }) {
   const win = new BrowserWindow({
     ...bounds,
     title,
@@ -163,7 +164,7 @@ function createMonitorSurface({ bounds, title, idle = null }) {
     screen = next;
     const wanted = next?.panes ?? [];
     while (panes.length < Math.min(wanted.length, MAX_PANES)) {
-      panes.push(createPane(win));
+      panes.push(createPane(win, sessionId));
       if (guideView) {
         win.contentView.addChildView(guideView); // a moldura continua por cima
       }

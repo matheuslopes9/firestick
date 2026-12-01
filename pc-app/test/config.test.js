@@ -265,6 +265,12 @@ describe('validateTv com TV pelo navegador', () => {
     assert.equal(isAppTarget(tv), false);
   });
 
+  test('guarda o site avulso mostrado agora; endereço estragado vira null', () => {
+    assert.equal(validateTv({ ...web, shownUrl: 'https://painel.empresa/hd/1' }).shownUrl, 'https://painel.empresa/hd/1');
+    assert.equal(validateTv({ ...web, shownUrl: 'javascript:alert(1)' }).shownUrl, null);
+    assert.equal(validateTv(web).shownUrl, null);
+  });
+
   test('sem pareamento (hash ausente ou estranho) é recusada', () => {
     assert.throws(() => validateTv({ ...web, tokenHash: undefined }), /código que aparece no navegador/);
     assert.throws(() => validateTv({ ...web, tokenHash: 'XYZ' }), /código que aparece no navegador/);
