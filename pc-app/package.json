@@ -1,6 +1,6 @@
 {
   "name": "tv-painel-controle",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "description": "Controle do TV Painel: transmite a tela do PC e gerencia os painéis exibidos no Firestick.",
   "main": "src/main.js",
