@@ -7,6 +7,13 @@
   function create() {
     const $ = (id) => document.getElementById(id);
     const el = {
+      webTvBadge: $('webtv-badge'),
+      webTvLead: $('webtv-lead'),
+      webTvUrls: $('webtv-urls'),
+      webTvError: $('webtv-error'),
+      webTvEnabled: $('webtv-enabled'),
+      webTvPortForm: $('webtv-port-form'),
+      webTvPort: $('webtv-port'),
       remoteBadge: $('remote-badge'),
       remoteLead: $('remote-lead'),
       urls: $('remote-urls'),
@@ -96,6 +103,22 @@
       el.passwordTitle.textContent = remote.hasPassword ? 'Trocar a senha' : 'Criar a senha de acesso';
       el.currentField.hidden = !(viewingRemotely && remote.hasPassword);
       el.current.required = !el.currentField.hidden;
+    }
+
+    function renderWebTv(webTv) {
+      if (webTv.running) {
+        setBadge(el.webTvBadge, 'ok', 'LIGADA');
+      } else {
+        setBadge(el.webTvBadge, webTv.error ? 'live' : 'idle', webTv.error ? 'ERRO' : 'DESLIGADA');
+      }
+      el.webTvLead.hidden = !webTv.running;
+      el.webTvUrls.replaceChildren(...webTv.urls.map(urlItem));
+      el.webTvUrls.hidden = webTv.urls.length === 0;
+      setWarning(el.webTvError, webTv.error ?? (!webTv.enabled ? 'Desligada: as TVs pelo navegador não recebem nada.' : null));
+      el.webTvEnabled.checked = webTv.enabled;
+      if (document.activeElement !== el.webTvPort) {
+        el.webTvPort.value = webTv.port;
+      }
     }
 
     function renderStartup(autostart) {
@@ -235,6 +258,7 @@
 
     function render(info) {
       renderRemote(info.remote);
+      renderWebTv(info.webTv);
       renderStartup(info.autostart);
       renderUpdates(info.updates);
       el.settingsDir.textContent = info.settingsDir;
@@ -259,6 +283,18 @@
       const enabled = el.remoteEnabled.checked;
       apply(() => window.tv.setRemoteAccess({ enabled }), enabled ? 'Página pela rede ligada.' : 'Página pela rede desligada.')
         .then((info) => { if (!info) refresh(); });
+    });
+
+    el.webTvEnabled.addEventListener('change', () => {
+      const enabled = el.webTvEnabled.checked;
+      apply(() => window.tv.setWebTv({ enabled }), enabled ? 'TV pelo navegador ligada.' : 'TV pelo navegador desligada.')
+        .then((info) => { if (!info) refresh(); });
+    });
+
+    el.webTvPortForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      apply(() => window.tv.setWebTv({ port: Number(el.webTvPort.value) }),
+        `Agora na porta ${el.webTvPort.value}. Abra o endereço novo nas TVs.`);
     });
 
     el.portForm.addEventListener('submit', (event) => {

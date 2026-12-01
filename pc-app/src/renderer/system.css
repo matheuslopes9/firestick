@@ -139,4 +139,18 @@ body[data-tab="system"] .system-grid > .system-card:not(.remote-only) { display:
 .system-card-head .badge { flex-shrink: 0; }
 .update-download { display: grid; gap: 8px; padding-top: 14px; border-top: 1px solid var(--line); }
 .update-download[hidden] { display: none; }
+
+/* TV pelo navegador: formulário de pareamento e o que some quando ela está selecionada. */
+.web-fields .web-pair-help { grid-column: 1 / -1; display: grid; gap: 8px; }
+.web-fields .web-pair-help [hidden] { display: none; }
+.web-only { display: none; }
+body[data-kind="web"] .web-only { display: block; }
+body[data-kind="web"] #tab-screens .timing,
+body[data-kind="web"] #screen-list,
+body[data-kind="web"] #screen-add,
+body[data-kind="web"] #save-bar,
+body[data-kind="web"] .transport,
+body[data-kind="web"] #fit-panel,
+body[data-kind="web"] #tv-control,
+body[data-kind="web"] #quick-form { display: none; }
 .update-download .url-item code { font-size: 12px; }

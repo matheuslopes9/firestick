@@ -87,6 +87,24 @@ Qualquer tela ligada neste PC também vira um painel. Na aba **TVs**, escolha *M
 - **Transmitir**: com um monitor selecionado, o botão vira *Espelhar no monitor* e mostra nele a tela ou janela escolhida.
 - *Desligar painel* (no cartão do monitor) libera o monitor sem apagar o cadastro. Fechar o app fecha os painéis.
 
+### 4b. TV pelo navegador (Smart TV sem instalar nada)
+
+Qualquer Smart TV com navegador vira destino da **transmissão** e da **tela de descanso**, sem APK nem ADB.
+
+1. No PC, aba **Sistema → TV pelo navegador**: confira que está *LIGADA* e veja o endereço (ex.: `http://10.100.1.20:8790`).
+2. Na TV, abra o navegador (Samsung: *Internet*; LG: *Navegador da Web*) e digite esse endereço. A TV mostra um **código de 6 letras**.
+3. No PC, aba **TVs** → *TV pelo navegador* → dê um nome, digite o código e clique em *Cadastrar*. A TV passa na hora para a tela de descanso.
+4. Para transmitir, selecione a TV no topo e use a aba **Transmitir**, como na Fire TV.
+
+Como funciona:
+
+- O PC serve a página da TV num servidor próprio (porta **8790**, separada da página de configuração). Não tem senha: só entra a TV cujo código você digitar no PC. O código vale 10 minutos.
+- A TV guarda um token no navegador e volta sozinha depois de desligar ou recarregar (desde que o navegador não apague os dados do site). Se apagar, aparece um código novo: em **TVs → Editar**, digite o código novo para parear de novo.
+- Na TV, **OK** no controle põe em tela cheia (e liga o som, se o navegador tiver bloqueado o som automático).
+- Ela mostra a tela de descanso (geral ou própria, aba **Telas**) e a transmissão. O **rodízio de sites** precisa do app da Fire TV ou de um monitor do PC: muitos sites não deixam aparecer dentro de outra página.
+- O navegador da TV precisa ter **WebRTC**. Em geral, Samsung (Tizen) e LG (webOS) de 2019 em diante. Sem WebRTC, a tela de código avisa: a tela de descanso funciona, mas a transmissão não.
+- Fechar o navegador ou desligar a TV deixa ela *offline* no PC em cerca de 40 s.
+
 ### 5. Ajuste da tela (horizontal e vertical)
 
 No painel **Agora na TV**, abra *Ajuste da tela* e arraste **Horizontal** e **Vertical** (80% a 110%). Diminua se a TV corta as bordas e aumente se sobra borda preta. Enquanto você ajusta, aparece uma moldura azul: ela deve encostar nas bordas da TV. O ajuste fica salvo em cada TV ou monitor e vale também para a transmissão.
@@ -213,3 +231,6 @@ Layouts válidos: `full`, `cols-2`, `rows-2`, `cols-3`, `main-2`, `grid-4` (1, 2
   `netsh advfirewall firewall add rule name="TV Painel Controle" dir=in action=allow protocol=TCP localport=8780 profile=domain,private` (PowerShell como administrador).
 - **Esqueci a senha da página web**: no PC controlador, aba **Sistema** → crie outra (no próprio PC não pede a atual).
 - **Transmissão não conecta**: PC e TV precisam se alcançar por UDP na rede local. Firewalls entre VLANs podem bloquear.
+- **A TV pelo navegador não abre o endereço**: confira em **Sistema → TV pelo navegador** se está *LIGADA* e use o IP mostrado ali. Sem o instalador, libere a porta com
+  `netsh advfirewall firewall add rule name="TV Painel Controle (TV pelo navegador)" dir=in action=allow protocol=TCP localport=8790 profile=domain,private`.
+- **A TV pelo navegador fica com imagem preta ao transmitir**: o navegador daquela TV não decodifica o vídeo do WebRTC. Teste a qualidade *Fluido (720p)*. Se continuar, use o app numa Fire TV ligada à TV.

@@ -121,11 +121,14 @@
           setPreview(el.preview, target.image, target.fit, 'Escolha uma imagem para esta tela.');
           setChecked(el.fit, 'data-fit', target.fit);
         } else {
-          setPreview(el.preview, null, 'cover', target.kind === 'monitor'
-            ? 'Tela padrão: o nome do monitor e “Nenhuma tela configurada”.'
-            : 'Tela padrão da Fire TV: IP, porta e código de pareamento.');
+          setPreview(el.preview, null, 'cover', {
+            monitor: 'Tela padrão: o nome do monitor e “Nenhuma tela configurada”.',
+            web: 'Tela padrão do navegador: o nome da TV e “Aguardando transmissão”.',
+          }[target.kind] ?? 'Tela padrão da Fire TV: IP, porta e código de pareamento.');
         }
-        el.status.textContent = 'Aparece quando esta TV não tem nenhuma tela no rodízio. Vale na hora, sem precisar salvar as telas.';
+        el.status.textContent = target.kind === 'web'
+          ? 'Aparece no navegador da TV sempre que não há transmissão. Vale na hora.'
+          : 'Aparece quando esta TV não tem nenhuma tela no rodízio. Vale na hora, sem precisar salvar as telas.';
         return;
       }
       const global = data?.global ?? { image: null, fit: 'cover' };

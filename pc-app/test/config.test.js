@@ -16,6 +16,8 @@ const {
   validatePanels,
   validateTv,
   isMonitorTarget,
+  isWebTarget,
+  isAppTarget,
   validateDisplayFit,
   newTvId,
   createStore,
@@ -246,6 +248,26 @@ describe('validateTv com monitor do PC', () => {
     const tv = validateTv({ id: 'tv-1', name: 'Sala', host: '10.0.0.9', token: 'WXYZ2345' });
     assert.equal(tv.kind, 'tv');
     assert.equal(isMonitorTarget(tv), false);
+    assert.equal(isAppTarget(tv), true);
+  });
+});
+
+describe('validateTv com TV pelo navegador', () => {
+  const web = { id: 'tv-5', name: 'Sala de Reunião', kind: 'web', tokenHash: 'ab'.repeat(32) };
+
+  test('guarda só o hash do token (sem IP nem código)', () => {
+    const tv = validateTv({ ...web, host: '10.0.0.9', token: 'WXYZ2345', code: 'ABC234' });
+    assert.equal(tv.kind, 'web');
+    assert.equal(tv.tokenHash, 'ab'.repeat(32));
+    assert.equal(tv.host, undefined);
+    assert.equal(tv.code, undefined);
+    assert.equal(isWebTarget(tv), true);
+    assert.equal(isAppTarget(tv), false);
+  });
+
+  test('sem pareamento (hash ausente ou estranho) é recusada', () => {
+    assert.throws(() => validateTv({ ...web, tokenHash: undefined }), /código que aparece no navegador/);
+    assert.throws(() => validateTv({ ...web, tokenHash: 'XYZ' }), /código que aparece no navegador/);
   });
 });
 

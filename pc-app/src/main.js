@@ -6,9 +6,11 @@ const {
   app, BrowserWindow, clipboard, desktopCapturer, ipcMain, safeStorage, screen, session,
 } = require('electron');
 const {
-  DISPLAY_FIT, LAYOUTS, LIMITS, createStore, isMonitorTarget, newTvId,
+  DISPLAY_FIT, LAYOUTS, LIMITS, createStore, isAppTarget, isMonitorTarget, isWebTarget, newTvId,
   validateDisplayFit, validatePanels, validateTv, validateUrl,
 } = require('./config');
+const { createWebTvHub } = require('./webTv');
+const { createWebTvServer, createWebTvService } = require('./webTvServer');
 const { createTvClient } = require('./tvClient');
 const { createAppTray } = require('./tray');
 const { createMonitorQuery, describeDisplays } = require('./monitors');
@@ -47,6 +49,9 @@ app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns');
 let store;
 let systemStore;
 let remoteAccess = null;
+/** TV pelo navegador: pareamento/sinalização (hub) e o servidor que a TV abre (porta 8790). */
+let webTvHub = null;
+let webTv = null;
 let appUpdater = null;
 let idleFiles = null;
 let win = null;
@@ -93,8 +98,34 @@ function activeTv(ctx, state = loadState()) {
   return tv;
 }
 
-/** Cliente do destino: API HTTP da TV ou o rodízio local de um monitor do PC (mesmos métodos). */
+/** TV pelo navegador: só descanso e transmissão (sites com rodízio precisam do app ou de um monitor). */
+function webTvClient(tv) {
+  const unsupported = async () => {
+    throw new Error(`“${tv.name}” é uma TV pelo navegador: ela mostra a tela de descanso e a transmissão. `
+      + 'Para o rodízio de sites, use o app na Fire TV ou um monitor do PC.');
+  };
+  return Object.freeze({
+    status: async () => webTvHub.status(tv),
+    castOffer: (sdp) => webTvHub.offer(tv, sdp),
+    castStop: async () => webTvHub.castStop(tv),
+    setPanels: unsupported,
+    show: unsupported,
+    resume: unsupported,
+    reload: unsupported,
+    step: unsupported,
+    pause: unsupported,
+    showScreen: unsupported,
+    paneFrame: unsupported,
+    paneInput: unsupported,
+    paneCopy: unsupported,
+  });
+}
+
+/** Cliente do destino: API HTTP da TV, TV pelo navegador ou o rodízio local de um monitor (mesmos métodos). */
 function clientFor(tv, options) {
+  if (isWebTarget(tv)) {
+    return webTvClient(tv);
+  }
   if (!isMonitorTarget(tv)) {
     return createTvClient(tv, options);
   }
@@ -126,12 +157,17 @@ async function saveTv(ctx, input) {
   if (!existing && state.tvs.length >= MAX_TVS) {
     throw new Error(`No máximo ${MAX_TVS} TVs.`);
   }
+  // TV pelo navegador: o código da tela da TV vira o token dela (na edição, só se digitar um novo).
+  const web = (existing?.kind ?? input?.kind) === 'web';
+  const code = String(input?.code ?? '').trim();
+  const pairing = web && (code || !existing) ? webTvHub.findPairing(code) : null;
   const tv = validateTv({
     ...input,
     id: existing ? existing.id : newTvId(state.tvs),
     enabled: existing?.enabled ?? true,
     panels: existing?.panels,
     idle: existing?.idle,
+    tokenHash: pairing?.tokenHash ?? existing?.tokenHash,
   });
   const duplicate = isMonitorTarget(tv)
     && state.tvs.find((item) => item.id !== tv.id && isMonitorTarget(item) && sameMonitor(item, tv));
@@ -140,6 +176,9 @@ async function saveTv(ctx, input) {
   }
   const tvs = existing ? state.tvs.map((item) => (item.id === tv.id ? tv : item)) : [...state.tvs, tv];
   store.save({ tvs, activeTvId: state.activeTvId ?? tv.id });
+  if (pairing) {
+    webTvHub.confirmPairing(pairing.pairId, tv);
+  }
   if (!existing) {
     ctx.select(tv.id); // quem cadastrou passa a controlar a TV nova
   }
@@ -163,6 +202,7 @@ async function removeTv(ctx, id) {
   const tvs = state.tvs.filter((tv) => tv.id !== id);
   const activeTvId = state.activeTvId === id ? (tvs[0]?.id ?? null) : state.activeTvId;
   store.save({ tvs, activeTvId });
+  webTvHub.forget(id);
   pruneIdleImages();
   await syncMonitorPanels();
   return publicState(ctx);
@@ -195,6 +235,9 @@ async function savePanels(ctx, input) {
   panels.screens.forEach((screenSpec) => screenSpec.panes.forEach((pane) => assertWebSafeUrl(ctx, pane.url)));
   const state = loadState();
   const tv = activeTv(ctx, state);
+  if (isWebTarget(tv)) {
+    await webTvClient(tv).setPanels(); // explica que não tem rodízio
+  }
   store.save({ ...state, tvs: state.tvs.map((item) => (item.id === tv.id ? { ...item, panels } : item)) });
   try {
     await clientFor(tv).setPanels(panels);
@@ -210,6 +253,9 @@ async function setDisplay(ctx, input) {
   const guide = input?.guide !== false;
   const state = loadState();
   const tv = activeTv(ctx, state);
+  if (isWebTarget(tv)) {
+    throw new Error('No navegador da TV a imagem já se ajusta à tela; o ajuste fino é só no app da Fire TV.');
+  }
   if (!isMonitorTarget(tv)) {
     return createTvClient(tv).setDisplay({ ...display, guide });
   }
@@ -225,7 +271,7 @@ async function statusAll() {
   const entries = await Promise.all(tvs.map(async (tv) => {
     try {
       const status = await clientFor(tv, { timeoutMs: STATUS_TIMEOUT_MS }).status();
-      if (!isMonitorTarget(tv)) {
+      if (isAppTarget(tv)) {
         reconcileTvIdle(tv, status, global);
       }
       return [tv.id, { ok: true, status }];
@@ -251,7 +297,7 @@ async function castOffer(ctx, sdp) {
   if (isMonitorTarget(tv)) {
     throw new Error('Monitor do PC não recebe vídeo pela rede: ele espelha direto.');
   }
-  const answer = await createTvClient(tv).castOffer(sdp);
+  const answer = await clientFor(tv).castOffer(sdp);
   setCastTarget(tv.id);
   return answer;
 }
@@ -269,7 +315,7 @@ async function castStop(ctx) {
   if (isMonitorTarget(tv)) {
     return panelRunners.get(tv.id)?.runner.stopMirror() ?? null;
   }
-  return createTvClient(tv).castStop();
+  return clientFor(tv).castStop();
 }
 
 /** Espelha a tela/janela escolhida no monitor selecionado (sem rede: tudo no mesmo PC). */
@@ -580,12 +626,21 @@ function reconcileTvIdle(tv, status, global) {
   pushIdleToTv(tv, global).then((warning) => warning && console.warn(warning));
 }
 
-/** Depois de mudar a geral ou a de um destino: monitores na hora, Fire TVs pela rede. */
+/** O que uma TV pelo navegador deve mostrar sem transmissão: id da imagem (ou null) e encaixe. */
+function webTvIdle(tvId) {
+  const tv = loadState().tvs.find((item) => item.id === tvId);
+  const idle = tv ? resolveIdle(tv.idle, systemStore.load().idle) : { image: null, fit: 'cover' };
+  return { id: idle.image ? imageId(idle.image) : null, fit: idle.fit };
+}
+
+/** Depois de mudar a geral ou a de um destino: monitores na hora, TVs pela rede. */
 async function applyIdleChange(ctx) {
   pruneIdleImages();
   await syncMonitorPanels();
   const global = systemStore.load().idle;
-  const tvs = loadState().tvs.filter((tv) => !isMonitorTarget(tv));
+  const all = loadState().tvs;
+  webTvHub.refreshIdle(all.filter(isWebTarget).map((tv) => tv.id));
+  const tvs = all.filter(isAppTarget);
   const warnings = (await Promise.all(tvs.map((tv) => pushIdleToTv(tv, global)))).filter(Boolean);
   return { ...getIdle(ctx), warnings };
 }
@@ -620,6 +675,7 @@ async function setIdleOptions(ctx, input) {
 async function systemInfo(ctx) {
   return {
     remote: remoteAccess.info(),
+    webTv: webTv.info(),
     autostart: await getAutostart(app),
     updates: appUpdater.info(),
     viewer: { remote: ctx.remote },
@@ -633,6 +689,15 @@ async function setRemoteAccess(ctx, input) {
     throw new Error('Ligar/desligar o acesso e trocar a porta só no app do PC controlador.');
   }
   await remoteAccess.configure({ enabled: input?.enabled, port: input?.port });
+  return systemInfo(ctx);
+}
+
+/** TV pelo navegador: ligar/desligar e porta (só no PC, como o acesso pela rede). */
+async function setWebTv(ctx, input) {
+  if (ctx.remote) {
+    throw new Error('Ligar/desligar a TV pelo navegador e trocar a porta só no app do PC controlador.');
+  }
+  await webTv.configure({ enabled: input?.enabled, port: input?.port });
   return systemInfo(ctx);
 }
 
@@ -799,6 +864,7 @@ const API = Object.freeze({
   setRemoteAccess,
   setRemotePassword,
   setRemoteHost,
+  setWebTv,
   setAutostart: setStartWithWindows,
   // Leve, para a página acompanhar o download sem consultar o registro a cada segundo.
   getUpdate: () => appUpdater.info(),
@@ -938,6 +1004,19 @@ if (!app.requestSingleInstanceLock()) {
       isAllowed: isWebAllowed,
       call: callFromWeb,
     });
+    webTvHub = createWebTvHub({
+      findTvByTokenHash: (hash) => loadState().tvs.find((tv) => isWebTarget(tv) && tv.tokenHash === hash) ?? null,
+      idleFor: webTvIdle,
+    });
+    webTv = createWebTvService({
+      systemStore,
+      server: createWebTvServer({
+        hub: webTvHub,
+        receiverDir: path.join(__dirname, 'receiver'),
+        iconFile: path.join(__dirname, 'assets', 'icon.png'),
+        readIdleImage: (id) => idleFiles.read(`${id}.jpg`),
+      }),
+    });
     registerIpc();
     registerDisplayMediaHandler();
     createWindow({ hidden: startsInTray() });
@@ -945,6 +1024,7 @@ if (!app.requestSingleInstanceLock()) {
     watchDisplays();
     syncMonitorPanels();
     remoteAccess.apply();
+    webTv.apply();
     scheduleUpdateChecks();
   });
 
@@ -953,6 +1033,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('before-quit', (event) => {
     remoteAccess?.stop();
     if (castTvId === null || quitting) {
+      webTv?.stop();
       return;
     }
     event.preventDefault();

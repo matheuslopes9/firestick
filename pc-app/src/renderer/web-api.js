@@ -11,7 +11,7 @@
     'getState', 'saveTv', 'removeTv', 'selectTv', 'setMonitorEnabled', 'listMonitors', 'mirrorStart',
     'setDisplay', 'statusAll', 'savePanels', 'status', 'show', 'resume', 'reload', 'step', 'pause',
     'showScreen', 'paneFrame', 'paneInput', 'paneCopy', 'listSources', 'identifyMonitors', 'castStop',
-    'getSystem', 'setRemoteAccess', 'setRemotePassword', 'setRemoteHost', 'setAutostart',
+    'getSystem', 'setRemoteAccess', 'setRemotePassword', 'setRemoteHost', 'setWebTv', 'setAutostart',
     'getUpdate', 'setUpdateToken', 'checkUpdate', 'installUpdate',
     'getIdle', 'setIdleImage', 'setIdleOptions',
   ]);

@@ -174,8 +174,13 @@ function validateDisplayFit(input, current = DEFAULT_DISPLAY) {
   return Object.freeze({ horizontal: pick('horizontal', 'horizontal'), vertical: pick('vertical', 'vertical') });
 }
 
-/** Tipos de destino: TV com o app (rede) ou monitor ligado a este PC (HDMI, VGA, DVI...). */
-const TARGET_KINDS = Object.freeze({ TV: 'tv', MONITOR: 'monitor' });
+/**
+ * Tipos de destino: TV com o app (rede), monitor ligado a este PC (HDMI, VGA, DVI...)
+ * ou TV pelo navegador (Smart TV sem app, pareada por código).
+ */
+const TARGET_KINDS = Object.freeze({ TV: 'tv', MONITOR: 'monitor', WEB: 'web' });
+/** sha256 (hex) do token que o navegador da TV guarda: o token em si nunca fica no PC. */
+const TOKEN_HASH_PATTERN = /^[a-f0-9]{64}$/;
 const DISPLAY_ID_PATTERN = /^\d{1,20}$/;
 const MAX_DISPLAY_NUMBER = 64;
 const MAX_MONITOR_LABEL = 80;
@@ -215,9 +220,17 @@ function validateTv(input) {
   if (!Object.values(TARGET_KINDS).includes(kind)) {
     throw new ValidationError('Tipo de destino desconhecido.');
   }
-  const connection = kind === TARGET_KINDS.MONITOR
-    ? validateMonitorTarget(source)
-    : { kind, ...validateSettings(source) };
+  let connection;
+  if (kind === TARGET_KINDS.MONITOR) {
+    connection = validateMonitorTarget(source);
+  } else if (kind === TARGET_KINDS.WEB) {
+    if (!TOKEN_HASH_PATTERN.test(String(source.tokenHash ?? ''))) {
+      throw new ValidationError('Digite o código que aparece no navegador da TV.');
+    }
+    connection = { kind, tokenHash: source.tokenHash };
+  } else {
+    connection = { kind, ...validateSettings(source) };
+  }
   return Object.freeze({
     id,
     name,
@@ -228,6 +241,9 @@ function validateTv(input) {
 }
 
 const isMonitorTarget = (tv) => tv?.kind === TARGET_KINDS.MONITOR;
+const isWebTarget = (tv) => tv?.kind === TARGET_KINDS.WEB;
+/** Fire TV com o app (fala pela API HTTP da TV). */
+const isAppTarget = (tv) => (tv?.kind ?? TARGET_KINDS.TV) === TARGET_KINDS.TV;
 
 /** Identificador novo que não colide com os já usados. */
 function newTvId(existingTvs = []) {
@@ -297,6 +313,8 @@ module.exports = {
   DISPLAY_FIT,
   DEFAULT_DISPLAY,
   isMonitorTarget,
+  isWebTarget,
+  isAppTarget,
   TARGET_KINDS,
   newTvId,
   createStore,

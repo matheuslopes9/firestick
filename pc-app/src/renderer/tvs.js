@@ -16,9 +16,11 @@
   });
   const KIND_TV = 'tv';
   const KIND_MONITOR = 'monitor';
+  const KIND_WEB = 'web';
   const DEFAULT_PORT = 8765;
 
   const isMonitor = (tv) => tv.kind === KIND_MONITOR;
+  const isWeb = (tv) => tv.kind === KIND_WEB;
 
   /**
    * @param {{ onSelect: (id: string) => void, onChanged: (state: object) => void }} options
@@ -35,6 +37,12 @@
       kinds: [...document.querySelectorAll('#tv-kind [data-kind]')],
       tvFields: $('tv-fields'),
       monitorFields: $('monitor-fields'),
+      webFields: $('web-fields'),
+      webCode: $('web-code'),
+      webCodeLabel: $('web-code-label'),
+      webLead: $('web-pair-lead'),
+      webUrls: $('web-pair-urls'),
+      webWarn: $('web-pair-warn'),
       picker: $('monitor-picker'),
       pickRefresh: $('monitor-pick-refresh'),
       pickIdentify: $('monitor-pick-identify'),
@@ -71,7 +79,7 @@
     }
 
     function chipTitle(tv) {
-      const where = isMonitor(tv) ? (tv.monitorLabel || 'monitor do PC') : tv.host;
+      const where = isMonitor(tv) ? (tv.monitorLabel || 'monitor do PC') : (isWeb(tv) ? 'navegador' : tv.host);
       return `${tv.name} · ${where} · ${STATE_LABELS[stateOf(tv)]}`;
     }
 
@@ -97,6 +105,11 @@
         const offline = stateOf(tv) === 'offline' ? ' · desconectado' : '';
         return [`${tv.monitorLabel || 'Monitor do PC'}${offline}`, h('br'), screensSummary(tv)];
       }
+      if (isWeb(tv)) {
+        return stateOf(tv) === 'offline'
+          ? ['Pareada por código', h('br'), 'Navegador fechado ou TV desligada']
+          : ['Pareada por código', h('br'), 'Descanso + transmissão'];
+      }
       return [`${tv.host}:${tv.port} · código ${tv.token}`, h('br'), screensSummary(tv)];
     }
 
@@ -119,6 +132,13 @@
       return buttons;
     }
 
+    function kindTags(tv) {
+      if (isMonitor(tv)) {
+        return [h('span', { class: 'info-tag' }, 'Monitor do PC'), connTag(tv.connection, 'conn-tag')];
+      }
+      return h('span', { class: 'info-tag' }, isWeb(tv) ? 'Navegador · sem app' : 'Fire TV · rede');
+    }
+
     function renderList() {
       if (tvs.length === 0) {
         el.list.replaceChildren(h('p', { class: 'tv-empty' }, 'Nada cadastrado ainda. Use o formulário abaixo para uma Fire TV ou um monitor do PC.'));
@@ -132,9 +152,7 @@
             h('span', { class: 'tv-chip', 'data-state': state, 'aria-hidden': 'true' }, h('span', { class: 'dot' }), STATE_LABELS[state]),
             h('strong', { title: tv.name }, tv.name)),
           h('div', { class: 'tv-card-tags' },
-            isMonitor(tv)
-              ? [h('span', { class: 'info-tag' }, 'Monitor do PC'), connTag(tv.connection, 'conn-tag')]
-              : h('span', { class: 'info-tag' }, 'Fire TV · rede')),
+            kindTags(tv)),
           h('p', { class: 'tv-card-meta' }, ...cardMeta(tv)),
           h('div', { class: 'tv-card-actions' }, ...cardActions(tv, active)));
       }));
@@ -151,14 +169,20 @@
       kind = next;
       el.kinds.forEach((button) => button.setAttribute('aria-checked', String(button.dataset.kind === next)));
       const monitor = next === KIND_MONITOR;
+      const web = next === KIND_WEB;
       // fieldset desabilitado: os campos escondidos não travam o envio com "required".
-      el.tvFields.hidden = monitor;
-      el.tvFields.disabled = monitor;
+      el.tvFields.hidden = monitor || web;
+      el.tvFields.disabled = monitor || web;
       el.monitorFields.hidden = !monitor;
       el.monitorFields.disabled = !monitor;
+      el.webFields.hidden = !web;
+      el.webFields.disabled = !web;
       el.name.placeholder = monitor ? 'Painel da parede, Monitor do NOC…' : 'Recepção, Sala técnica…';
       if (monitor) {
         loadMonitors();
+      }
+      if (web) {
+        loadWebUrls();
       }
     }
 
@@ -216,6 +240,28 @@
       renderPicker();
     }
 
+    /** Endereços que a TV abre no navegador (servidor da TV pelo navegador, aba Sistema). */
+    async function loadWebUrls() {
+      const info = await window.tv.getSystem().catch(() => null);
+      const webTv = info?.webTv;
+      const urls = webTv?.urls ?? [];
+      el.webUrls.replaceChildren(...urls.map((url) => h('li', { class: 'url-item' },
+        h('code', {}, url),
+        h('button', {
+          type: 'button',
+          class: 'btn ghost sm',
+          onclick: () => run(() => window.tv.writeClipboard(url), 'Endereço copiado.'),
+        }, 'Copiar'))));
+      el.webUrls.hidden = urls.length === 0;
+      el.webLead.hidden = urls.length === 0;
+      let warning = null;
+      if (webTv && !webTv.running) {
+        warning = webTv.error ?? 'A TV pelo navegador está desligada. Ligue em Sistema → TV pelo navegador.';
+      }
+      el.webWarn.textContent = warning ?? '';
+      el.webWarn.hidden = !warning;
+    }
+
     function resetForm() {
       el.form.reset();
       el.id.value = '';
@@ -225,6 +271,9 @@
       el.submit.textContent = 'Cadastrar';
       el.cancel.hidden = true;
       el.kinds.forEach((button) => { button.disabled = false; });
+      el.webCode.required = true;
+      el.webCode.placeholder = 'ABC 234';
+      el.webCodeLabel.textContent = 'Código que aparece na TV';
       setKind(KIND_TV);
     }
 
@@ -233,12 +282,18 @@
       el.name.value = tv.name;
       if (isMonitor(tv)) {
         pickedMonitor = { displayId: tv.displayId, number: tv.displayNumber };
+      } else if (isWeb(tv)) {
+        // Na edição o código é opcional: só para parear de novo (navegador da TV limpo ou trocado).
+        el.webCode.value = '';
+        el.webCode.required = false;
+        el.webCode.placeholder = 'só para parear de novo';
+        el.webCodeLabel.textContent = 'Código novo (opcional)';
       } else {
         el.host.value = tv.host;
         el.port.value = tv.port;
         el.token.value = tv.token;
       }
-      setKind(isMonitor(tv) ? KIND_MONITOR : KIND_TV);
+      setKind(tv.kind ?? KIND_TV);
       // O tipo não muda na edição: para trocar, cadastre outro.
       el.kinds.forEach((button) => { button.disabled = button.dataset.kind !== tv.kind; });
       el.formTitle.textContent = `Editar “${tv.name}”`;
@@ -252,6 +307,9 @@
       const base = { id: el.id.value || undefined, name: el.name.value, kind };
       if (kind === KIND_TV) {
         return { ...base, host: el.host.value, port: el.port.value, token: el.token.value };
+      }
+      if (kind === KIND_WEB) {
+        return { ...base, code: el.webCode.value };
       }
       const monitor = pickedMonitor ?? {};
       return {
@@ -291,7 +349,10 @@
       }
       const editing = Boolean(el.id.value);
       const state = await run(() => window.tv.saveTv(formPayload()),
-        editing ? 'Alterações salvas.' : (kind === KIND_MONITOR ? 'Monitor cadastrado: monte as telas dele na aba Telas.' : 'TV cadastrada e selecionada.'));
+        editing ? 'Alterações salvas.' : ({
+          [KIND_MONITOR]: 'Monitor cadastrado: monte as telas dele na aba Telas.',
+          [KIND_WEB]: 'TV pareada: ela já mostra a tela de descanso. Transmita pela aba Transmitir.',
+        }[kind] ?? 'TV cadastrada e selecionada.'));
       if (state) {
         resetForm();
         onChanged(state);

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>TV Painel</title>
+  <link rel="icon" href="/favicon.png">
+  <link rel="stylesheet" href="/receiver.css">
+</head>
+<body>
+  <!-- Tela de código: aparece até o PC confirmar o pareamento. -->
+  <section id="pair" class="screen" hidden>
+    <div class="pair-box">
+      <p class="brand"><img src="/favicon.png" alt="">TV Painel</p>
+      <h1>Código desta TV</h1>
+      <p id="pair-code" class="code">······</p>
+      <ol class="steps">
+        <li>No PC, abra o app <b>TV Painel Controle</b>.</li>
+        <li>Aba <b>TVs</b> → <b>TV pelo navegador</b>.</li>
+        <li>Digite o código acima e clique em <b>Cadastrar</b>.</li>
+      </ol>
+      <p id="pair-note" class="note">O código muda a cada 10 minutos.</p>
+      <p id="webrtc-warn" class="warn" hidden>Este navegador não tem WebRTC: a tela de descanso funciona, mas a transmissão da tela não.</p>
+    </div>
+  </section>
+
+  <!-- Pareada e sem transmissão: imagem de descanso (ou a tela padrão). -->
+  <section id="idle" class="screen" hidden>
+    <img id="idle-image" alt="" hidden>
+    <div id="idle-default" class="idle-default">
+      <p class="brand"><img src="/favicon.png" alt="">TV Painel</p>
+      <h1 id="tv-name">TV</h1>
+      <p class="note">Pronta. Aguardando transmissão do PC.</p>
+    </div>
+  </section>
+
+  <video id="screen" class="screen" autoplay playsinline muted hidden></video>
+
+  <div id="hint" class="hint" hidden></div>
+  <div id="notice" class="notice" hidden></div>
+
+  <script src="/receiver.js"></script>
+</body>
+</html>

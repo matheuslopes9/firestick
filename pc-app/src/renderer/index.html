@@ -62,6 +62,11 @@
           </div>
         </div>
 
+        <article class="card web-note web-only">
+          <h2>TV pelo navegador</h2>
+          <p class="system-text">Esta TV abre a página do PC no navegador dela: mostra a <b>tela de descanso</b> abaixo e recebe a <b>transmissão</b> (aba Transmitir). O rodízio de sites precisa do app na Fire TV ou de um monitor do PC — muitos sites não deixam aparecer dentro de outra página.</p>
+        </article>
+
         <div id="screen-list" class="screen-list"></div>
         <button id="screen-add" class="add-screen" type="button">
           <span aria-hidden="true">+</span> Nova tela
@@ -152,7 +157,7 @@
         <div class="section-head">
           <div>
             <h1>TVs e monitores</h1>
-            <p class="lede">Fire TV: pela rede, com o código que aparece nela ao apertar <kbd>☰</kbd>. Monitor do PC: qualquer tela ligada neste computador (HDMI, VGA, DVI, DisplayPort) vira um painel com as telas da aba Telas.</p>
+            <p class="lede">Fire TV: pela rede, com o código que aparece nela ao apertar <kbd>☰</kbd>. Monitor do PC: qualquer tela ligada neste computador (HDMI, VGA, DVI, DisplayPort) vira um painel com as telas da aba Telas. TV pelo navegador: qualquer Smart TV, sem instalar nada — recebe a transmissão e mostra a tela de descanso.</p>
           </div>
         </div>
 
@@ -164,6 +169,7 @@
           <div id="tv-kind" class="segmented kind-picker" role="radiogroup" aria-label="Tipo de tela">
             <button type="button" role="radio" aria-checked="true" data-kind="tv">Fire TV<small>pela rede · IP + código</small></button>
             <button type="button" role="radio" aria-checked="false" data-kind="monitor">Monitor do PC<small>HDMI · VGA · DVI · DisplayPort</small></button>
+            <button type="button" role="radio" aria-checked="false" data-kind="web">TV pelo navegador<small>Smart TV · sem instalar nada</small></button>
           </div>
           <label class="field">
             <span>Nome</span>
@@ -190,6 +196,17 @@
               <button id="monitor-pick-refresh" class="btn ghost sm" type="button">Atualizar</button>
             </div>
             <div id="monitor-picker" class="monitor-picker" role="radiogroup" aria-label="Monitores ligados ao PC"></div>
+          </fieldset>
+          <fieldset id="web-fields" class="kind-fields web-fields" hidden disabled>
+            <div class="web-pair-help">
+              <p id="web-pair-lead" class="system-text">No navegador da TV (Samsung: <b>Internet</b>; LG: <b>Navegador da Web</b>), abra um destes endereços. A TV mostra um código de 6 letras:</p>
+              <ul id="web-pair-urls" class="url-list"></ul>
+              <p id="web-pair-warn" class="system-warn" hidden></p>
+            </div>
+            <label class="field">
+              <span id="web-code-label">Código que aparece na TV</span>
+              <input id="web-code" class="input mono code" maxlength="8" autocomplete="off" spellcheck="false" placeholder="ABC 234" required>
+            </label>
           </fieldset>
           <div class="form-actions">
             <button id="tv-form-submit" class="btn primary" type="submit">Cadastrar TV</button>
@@ -287,6 +304,31 @@
               <button id="password-submit" class="btn primary" type="submit">Salvar senha</button>
             </form>
             <p class="system-hint">Não abre de outro computador? A rede deste PC precisa estar como <b>Privada</b> ou <b>Domínio</b> no Windows. O instalador já libera o TV Painel no firewall.</p>
+          </article>
+
+          <article class="card system-card">
+            <header class="system-card-head">
+              <h2>TV pelo navegador</h2>
+              <span id="webtv-badge" class="badge" data-kind="idle">—</span>
+            </header>
+            <p id="webtv-lead" class="system-text">Na Smart TV, abra um destes endereços no navegador. Ela mostra um código para cadastrar na aba <b>TVs</b>:</p>
+            <ul id="webtv-urls" class="url-list"></ul>
+            <p id="webtv-error" class="system-warn" hidden></p>
+            <div class="system-row local-only">
+              <label class="switch">
+                <input id="webtv-enabled" type="checkbox">
+                <span class="switch-track" aria-hidden="true"></span>
+                <span>Receber TVs pelo navegador</span>
+              </label>
+              <form id="webtv-port-form" class="port-form">
+                <label class="field inline">
+                  <span>Porta</span>
+                  <input id="webtv-port" class="input mono num" type="number" min="1024" max="65535" required>
+                </label>
+                <button class="btn ghost sm" type="submit">Trocar porta</button>
+              </form>
+            </div>
+            <p class="system-hint">Não precisa de senha: só entra a TV cujo código você digitar aqui. O navegador da TV precisa ter WebRTC (Samsung e LG de 2019 em diante, em geral).</p>
           </article>
 
           <article class="card system-card">

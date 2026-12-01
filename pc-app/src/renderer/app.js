@@ -95,6 +95,8 @@
     activeTvId = state.activeTvId;
     tvManager.setData(state);
     const tv = activeTv();
+    // TV pelo navegador: sem rodízio nem ajuste de imagem (o CSS esconde essas partes).
+    document.body.dataset.kind = tv?.kind ?? 'none';
     el.screensTvName.textContent = tv?.name ?? '';
     el.castTvName.textContent = tv ? `→ ${tv.name}` : '';
     castPanel.setTarget(tv);
@@ -257,7 +259,25 @@
     editor.setLive(-1);
   }
 
+  /** TV pelo navegador sem transmissão: mostra a tela de descanso. */
+  function renderWebIdle() {
+    el.tv.dataset.state = 'online';
+    fillDiagram(el.tvScreen, 'full', [h('span', { class: 'tv-message' }, 'DESCANSO')]);
+    setBadge('ok', 'NO AR');
+    el.title.textContent = 'Tela de descanso';
+    el.sub.textContent = 'TV pelo navegador · transmita pela aba Transmitir';
+    el.resume.hidden = true;
+    el.stopCast.hidden = true;
+    setTransport({ enabled: false, paused: false, canStep: false });
+    setPill('online', `${activeTv()?.name} · conectada`);
+    editor.setLive(-1);
+  }
+
   function renderPanels(status) {
+    if (status.kind === 'web') {
+      renderWebIdle();
+      return;
+    }
     const layout = status.layout ?? 'full';
     const urls = status.urls ?? [];
     el.tv.dataset.state = 'online';

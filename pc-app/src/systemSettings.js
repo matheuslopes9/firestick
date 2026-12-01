@@ -11,6 +11,8 @@ const { DEFAULT_GLOBAL_IDLE, normalizeGlobalIdle } = require('./idleScreen');
 
 const REMOTE = Object.freeze({
   DEFAULT_PORT: 8780,
+  /** Servidor da TV pelo navegador (sem app). */
+  WEB_TV_PORT: 8790,
   MIN_PORT: 1024,
   MAX_PORT: 65535,
   MIN_PASSWORD: 6,
@@ -27,6 +29,8 @@ const DEFAULT_SYSTEM = Object.freeze({
   updates: Object.freeze({ token: null }),
   // Tela de descanso geral: imagem (nome do arquivo na pasta "descanso") e encaixe.
   idle: DEFAULT_GLOBAL_IDLE,
+  // TV pelo navegador: a página que a Smart TV abre para receber a transmissão.
+  webTv: Object.freeze({ enabled: true, port: REMOTE.WEB_TV_PORT }),
 });
 
 /** Token cifrado em base64; o texto do token nunca vai para o arquivo. */
@@ -136,6 +140,13 @@ function normalizeSystem(raw) {
     // nome inválido no arquivo: fica sem
   }
   const sealed = raw?.updates?.token;
+  const webTv = raw?.webTv ?? {};
+  let webTvPort = REMOTE.WEB_TV_PORT;
+  try {
+    webTvPort = validatePort(webTv.port ?? REMOTE.WEB_TV_PORT);
+  } catch {
+    // porta inválida no arquivo: fica a padrão
+  }
   return Object.freeze({
     remote: Object.freeze({
       enabled: remote.enabled !== false,
@@ -149,6 +160,7 @@ function normalizeSystem(raw) {
         : null,
     }),
     idle: normalizeGlobalIdle(raw?.idle),
+    webTv: Object.freeze({ enabled: webTv.enabled !== false, port: webTvPort }),
   });
 }
 
@@ -192,7 +204,13 @@ function createSystemStore(filePath, logger = console) {
     return save({ ...current, idle: { ...current.idle, ...changes } });
   }
 
-  return Object.freeze({ load, save, updateRemote, updateUpdates, updateIdle });
+  /** Idem para o bloco "webTv" (TV pelo navegador). */
+  function updateWebTv(changes) {
+    const current = load();
+    return save({ ...current, webTv: { ...current.webTv, ...changes } });
+  }
+
+  return Object.freeze({ load, save, updateRemote, updateUpdates, updateIdle, updateWebTv });
 }
 
 module.exports = {
