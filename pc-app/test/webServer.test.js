@@ -196,9 +196,16 @@ test('oversized and malformed bodies are rejected', async (t) => {
     method: 'POST', headers: { 'X-TV-Painel': '1', cookie }, body: '{nope',
   });
   assert.equal(bad.status, 400);
-  const huge = await post(`${app.base}/api/call/getState`, { args: ['x'.repeat(600 * 1024)] }, { cookie })
+  // Logado, cabe a imagem da tela de descanso (~4 MB em base64); acima de 6 MB, não.
+  const image = await post(`${app.base}/api/call/getState`, { args: ['x'.repeat(600 * 1024)] }, { cookie });
+  assert.equal(image.status, 200);
+  const huge = await post(`${app.base}/api/call/getState`, { args: ['x'.repeat(7 * 1024 * 1024)] }, { cookie })
     .catch(() => ({ status: 413 }));
   assert.equal(huge.status, 413);
+  // Sem login o teto continua pequeno.
+  const bigLogin = await post(`${app.base}/api/login`, { password: 'x'.repeat(600 * 1024) })
+    .catch(() => ({ status: 413 }));
+  assert.equal(bigLogin.status, 413);
   assert.equal((await fetch(`${app.base}/`, { method: 'PUT' })).status, 405);
 });
 

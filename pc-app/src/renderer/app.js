@@ -47,6 +47,8 @@
   let tvManager = null;
   let fitControl = null;
   let systemPanel = null;
+  let idleTarget = null;
+  let idleGlobal = null;
 
   const activeTv = () => tvs.find((tv) => tv.id === activeTvId) ?? null;
 
@@ -68,6 +70,10 @@
     }
     if (name === 'system') {
       systemPanel.refresh();
+      idleGlobal.refresh();
+    }
+    if (name === 'screens') {
+      idleTarget.refresh();
     }
   }
 
@@ -99,6 +105,7 @@
       lastStatusKey = '';
       fitControl.reset();
     }
+    idleTarget?.refresh();
   }
 
   async function selectTv(id) {
@@ -389,6 +396,8 @@
     tvManager = window.TvManager.create({ onSelect: selectTv, onChanged: onTvsChanged });
     fitControl = window.FitControl.create();
     systemPanel = window.SystemPanel.create();
+    idleTarget = window.IdlePanel.create({ scope: 'target', root: $('idle-target') });
+    idleGlobal = window.IdlePanel.create({ scope: 'global', root: $('idle-global'), onChanged: () => idleTarget.refresh() });
 
     bindEvents();
     applyState(state, { reloadScreens: true });

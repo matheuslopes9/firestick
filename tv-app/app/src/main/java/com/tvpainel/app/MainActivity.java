@@ -7,6 +7,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Base64;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -18,7 +19,10 @@ import android.widget.TextView;
 
 import org.json.JSONObject;
 
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.RandomAccessFile;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -34,6 +38,7 @@ public final class MainActivity extends Activity implements ApiRouter.Handler, C
     private static final long UI_TIMEOUT_MS = 5_000L;
     private static final long GUIDE_VISIBLE_MS = 8_000L;
     private static final int GUIDE_COLOR = Color.rgb(63, 116, 255);
+    private static final String IDLE_FILE = "descanso.jpg";
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable hideInfo = this::hideOverlay;
@@ -51,6 +56,10 @@ public final class MainActivity extends Activity implements ApiRouter.Handler, C
     private String serverError;
     private volatile boolean castActive;
     private volatile boolean foreground;
+    /** Página da tela de descanso já montada (com a imagem em data: URL); null = tela padrão. */
+    private volatile String idleHtml;
+    private volatile String idleId;
+    private volatile String idleFit = ApiRouter.IDLE_COVER;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -60,6 +69,7 @@ public final class MainActivity extends Activity implements ApiRouter.Handler, C
 
         store = new ConfigStore(this);
         token = store.getOrCreateToken();
+        loadIdle();
         panels = new PanelController(this, store.loadConfig(), this::welcomeHtml);
         cast = new CastController(this, this);
         infoOverlay = buildOverlay();
@@ -187,6 +197,9 @@ public final class MainActivity extends Activity implements ApiRouter.Handler, C
             json.put("ip", NetUtil.localIpv4());
             json.put("display", stage.getFit().toJson());
             json.put("version", BuildConfig.VERSION_NAME);
+            json.put("idle", new JSONObject()
+                    .put("id", idleId == null ? JSONObject.NULL : idleId)
+                    .put("fit", idleFit));
             return json;
         }, UI_TIMEOUT_MS);
     }
@@ -352,6 +365,38 @@ public final class MainActivity extends Activity implements ApiRouter.Handler, C
     }
 
     @Override
+    public void applyIdle(String id, String fit, String base64) throws Exception {
+        // Decodifica e grava aqui, na thread do servidor: a UI só troca a página.
+        File file = new File(getFilesDir(), IDLE_FILE);
+        String html = null;
+        if (id == null) {
+            if (file.exists() && !file.delete()) {
+                Log.w(TAG, "Não foi possível apagar a imagem de descanso antiga");
+            }
+        } else {
+            byte[] bytes;
+            try {
+                bytes = Base64.decode(base64, Base64.DEFAULT);
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("Imagem em base64 inválida.");
+            }
+            if (!isJpeg(bytes)) {
+                throw new IllegalArgumentException("A imagem precisa ser JPEG.");
+            }
+            writeAtomically(file, bytes);
+            html = idlePage(Base64.encodeToString(bytes, Base64.NO_WRAP), fit);
+        }
+        store.saveIdle(id, fit);
+        idleId = id;
+        idleFit = fit;
+        idleHtml = html;
+        MainThread.call(() -> {
+            panels.refreshWelcome();
+            return null;
+        }, UI_TIMEOUT_MS);
+    }
+
+    @Override
     public void onCastActive(boolean active) {
         castActive = active;
         cast.view().setVisibility(active ? View.VISIBLE : View.GONE);
@@ -407,7 +452,58 @@ public final class MainActivity extends Activity implements ApiRouter.Handler, C
         handler.postDelayed(hideInfo, durationMs);
     }
 
+    /** Carrega a imagem salva; se o arquivo sumiu, volta à tela padrão (o PC reenvia). */
+    private void loadIdle() {
+        String id = store.loadIdleId();
+        idleFit = store.loadIdleFit();
+        File file = new File(getFilesDir(), IDLE_FILE);
+        if (id == null || !file.isFile()) {
+            idleId = null;
+            idleHtml = null;
+            return;
+        }
+        try (RandomAccessFile input = new RandomAccessFile(file, "r")) {
+            byte[] bytes = new byte[(int) input.length()];
+            input.readFully(bytes);
+            idleHtml = idlePage(Base64.encodeToString(bytes, Base64.NO_WRAP), idleFit);
+            idleId = id;
+        } catch (IOException e) {
+            Log.w(TAG, "Imagem de descanso ilegível; usando a tela padrão", e);
+            idleId = null;
+            idleHtml = null;
+        }
+    }
+
+    private static boolean isJpeg(byte[] bytes) {
+        return bytes.length > 3 && (bytes[0] & 0xFF) == 0xFF && (bytes[1] & 0xFF) == 0xD8 && (bytes[2] & 0xFF) == 0xFF;
+    }
+
+    private static void writeAtomically(File file, byte[] bytes) throws IOException {
+        File tmp = new File(file.getPath() + ".tmp");
+        try (FileOutputStream output = new FileOutputStream(tmp)) {
+            output.write(bytes);
+            output.getFD().sync();
+        }
+        if (!tmp.renameTo(file)) {
+            throw new IOException("Não foi possível salvar a imagem de descanso.");
+        }
+    }
+
+    /** base64 já validado (só A-Z a-z 0-9 + / =) e fit é cover/contain: nada vira HTML. */
+    private static String idlePage(String base64, String fit) {
+        String objectFit = ApiRouter.IDLE_CONTAIN.equals(fit) ? "contain" : "cover";
+        return "<!doctype html><html><head><meta charset='utf-8'>"
+                + "<meta name='viewport' content='width=device-width,initial-scale=1'><style>"
+                + "html,body{margin:0;height:100%;background:#000;overflow:hidden}"
+                + "img{display:block;width:100vw;height:100vh;object-fit:" + objectFit + "}"
+                + "</style></head><body><img alt='' src='data:image/jpeg;base64," + base64 + "'></body></html>";
+    }
+
     private String welcomeHtml() {
+        String idle = idleHtml;
+        if (idle != null) {
+            return idle;
+        }
         return "<!doctype html><html><head><meta charset='utf-8'>"
                 + "<meta name='viewport' content='width=device-width,initial-scale=1'><style>"
                 + "body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;"

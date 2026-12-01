@@ -1,12 +1,15 @@
 'use strict';
 
 /**
- * Atualização do app pelo GitHub Releases (repositório privado).
+ * Atualização do app pelo GitHub Releases.
+ * As versões ficam nas Releases do repositório público, então nenhum PC precisa
+ * de token. Se o build apontar para um repositório
+ * privado (private: true no app-update.yml), o token volta a ser exigido.
  * Fluxo: "Procurar" consulta a última versão publicada; "Atualizar" baixa o
  * instalador (o electron-updater confere o sha512 do latest.yml) e reinstala em
  * silêncio. A instalação é por usuário, então não aparece o UAC.
  * O repositório vem do app-update.yml que o electron-builder grava no build; quem
- * mexe pela página web só informa o token, nunca o endereço de onde baixar.
+ * mexe pela página web nunca troca o endereço de onde baixar.
  */
 
 const TOKEN_LIMITS = Object.freeze({ MIN: 20, MAX: 255 });
@@ -65,7 +68,7 @@ function parseFeedConfig(text) {
   if (fields.provider !== 'github' || !valid.test(fields.owner ?? '') || !valid.test(fields.repo ?? '')) {
     return null;
   }
-  return Object.freeze({ owner: fields.owner, repo: fields.repo });
+  return Object.freeze({ owner: fields.owner, repo: fields.repo, private: fields.private === 'true' });
 }
 
 /** Traduz as falhas mais comuns do electron-updater/GitHub para algo acionável. */
@@ -76,10 +79,14 @@ function friendlyError(err, feed) {
     return 'O GitHub limitou as consultas por enquanto. Tente de novo daqui a alguns minutos.';
   }
   if (/\b(401|403)\b|Bad credentials/i.test(text)) {
-    return `O GitHub recusou o token. Confira se ele não expirou e se tem acesso de leitura a ${repo}.`;
+    return feed?.private
+      ? `O GitHub recusou o token. Confira se ele não expirou e se tem acesso de leitura a ${repo}.`
+      : `O GitHub recusou o acesso a ${repo}. Confira se o repositório de versões é público.`;
   }
   if (/ERR_UPDATER_LATEST_VERSION_NOT_FOUND|ERR_UPDATER_CHANNEL_FILE_NOT_FOUND|\b404\b/.test(text)) {
-    return `Nenhuma versão publicada em ${repo} (ou o token não enxerga esse repositório).`;
+    return feed?.private
+      ? `Nenhuma versão publicada em ${repo} (ou o token não enxerga esse repositório).`
+      : `Nenhuma versão publicada em ${repo} ainda.`;
   }
   if (/ENOTFOUND|ETIMEDOUT|ECONNREFUSED|ECONNRESET|EAI_AGAIN|net::ERR_/i.test(text)) {
     return 'Sem acesso ao GitHub (api.github.com). Confira a internet deste PC.';
@@ -108,6 +115,8 @@ function createUpdater({ updater, feed, currentVersion, tokenStore, logger = con
   // Guardado à parte: info() roda a cada segundo durante o download e não precisa decifrar o token.
   let hasToken = Boolean(tokenStore.get());
   const available = Boolean(updater && feed);
+  /** Repositório de versões privado: precisa do token do GitHub. Público: não. */
+  const needsToken = Boolean(feed?.private);
 
   const setState = (changes) => {
     state = Object.freeze({ ...state, ...changes });
@@ -136,6 +145,8 @@ function createUpdater({ updater, feed, currentVersion, tokenStore, logger = con
       available,
       version: currentVersion,
       repo: feed ? `${feed.owner}/${feed.repo}` : null,
+      releasesUrl: feed && !needsToken ? `https://github.com/${feed.owner}/${feed.repo}/releases/latest` : null,
+      needsToken,
       hasToken,
       ...state,
     };
@@ -163,8 +174,8 @@ function createUpdater({ updater, feed, currentVersion, tokenStore, logger = con
     if (BUSY.has(state.status)) {
       throw new UpdateError('Já tem uma atualização em andamento. Aguarde.');
     }
-    const token = tokenStore.get();
-    if (!token) {
+    const token = needsToken ? tokenStore.get() : null;
+    if (needsToken && !token) {
       throw new UpdateError('Cadastre antes o token do GitHub.');
     }
     return token;
@@ -187,7 +198,9 @@ function createUpdater({ updater, feed, currentVersion, tokenStore, logger = con
     let found = null;
     const onAvailable = (updateInfo) => { found = updateInfo; };
     try {
-      updater.setFeedURL({ provider: 'github', owner: feed.owner, repo: feed.repo, private: true, token });
+      updater.setFeedURL(needsToken
+        ? { provider: 'github', owner: feed.owner, repo: feed.repo, private: true, token }
+        : { provider: 'github', owner: feed.owner, repo: feed.repo });
       updater.once('update-available', onAvailable);
       const result = await updater.checkForUpdates();
       setState(found
@@ -222,7 +235,18 @@ function createUpdater({ updater, feed, currentVersion, tokenStore, logger = con
     return info();
   }
 
-  return Object.freeze({ info, setToken, check, install });
+  /**
+   * Verificação em segundo plano (ao abrir o app e de tempos em tempos): só procura,
+   * nunca instala sozinho. Não faz nada se não dá para atualizar, se já está ocupado
+   * ou se já achou uma versão nova.
+   */
+  async function autoCheck() {
+    const blocked = !available || BUSY.has(state.status) || state.status === STATUS.AVAILABLE
+      || (needsToken && !tokenStore.get());
+    return blocked ? info() : check();
+  }
+
+  return Object.freeze({ info, setToken, check, install, autoCheck });
 }
 
 module.exports = {

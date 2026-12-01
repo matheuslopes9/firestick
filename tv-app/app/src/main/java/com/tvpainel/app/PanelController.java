@@ -238,6 +238,13 @@ final class PanelController {
                 .put("config", config.toJson());
     }
 
+    /** A tela de descanso mudou: se ela está à mostra (sem telas), redesenha. */
+    void refreshWelcome() {
+        if (currentScreen() == null) {
+            render();
+        }
+    }
+
     void flushCookies() {
         CookieManager.getInstance().flush();
     }

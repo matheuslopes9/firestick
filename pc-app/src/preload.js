@@ -10,6 +10,7 @@ const METHODS = Object.freeze([
   'listSources', 'identifyMonitors', 'selectCapture', 'castOffer', 'castStop',
   'getSystem', 'setRemoteAccess', 'setRemotePassword', 'setRemoteHost', 'setAutostart',
   'getUpdate', 'setUpdateToken', 'checkUpdate', 'installUpdate',
+  'getIdle', 'setIdleImage', 'setIdleOptions',
 ]);
 
 async function invoke(method, ...args) {

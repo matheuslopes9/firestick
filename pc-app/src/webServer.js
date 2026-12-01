@@ -18,6 +18,8 @@ const SESSION_COOKIE = 'tvp_session';
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const MAX_SESSIONS = 50;
 const MAX_BODY_BYTES = 512 * 1024;
+/** Quem já entrou pode enviar mais: a imagem da tela de descanso vai em base64 (até ~4 MB). */
+const MAX_CALL_BODY_BYTES = 6 * 1024 * 1024;
 const MAX_FAILURES_BEFORE_LOCK = 5;
 const LOCK_BASE_MS = 60 * 1000;
 const MAX_LOCK_MS = 15 * 60 * 1000;
@@ -91,13 +93,13 @@ function sendJson(res, status, payload, headers = {}) {
   send(res, status, JSON.stringify(payload), { 'Content-Type': 'application/json; charset=utf-8', ...headers });
 }
 
-function readBody(req) {
+function readBody(req, limit = MAX_BODY_BYTES) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
     req.on('data', (chunk) => {
       size += chunk.length;
-      if (size > MAX_BODY_BYTES) {
+      if (size > limit) {
         reject(new HttpError(413, 'Pedido grande demais.'));
         req.destroy();
         return;
@@ -109,8 +111,8 @@ function readBody(req) {
   });
 }
 
-async function readJson(req) {
-  const text = await readBody(req);
+async function readJson(req, limit = MAX_BODY_BYTES) {
+  const text = await readBody(req, limit);
   if (!text) {
     return {};
   }
@@ -368,7 +370,7 @@ function createWebServer({
     if (!METHOD_PATTERN.test(method) || !isAllowed(method)) {
       throw new HttpError(404, 'Função indisponível pela rede.');
     }
-    const body = await readJson(req);
+    const body = await readJson(req, MAX_CALL_BODY_BYTES);
     const args = Array.isArray(body.args) ? body.args : [];
     try {
       sendJson(res, 200, { ok: true, data: await call(method, args, session) ?? null });

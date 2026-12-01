@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { normalizeTargetIdle } = require('./idleScreen');
 
 /** Mesmos limites validados pelo app da TV (PanelConfig.java). */
 const LIMITS = Object.freeze({
@@ -222,6 +223,7 @@ function validateTv(input) {
     name,
     ...connection,
     panels: tryValidate(validatePanels, source.panels, DEFAULT_PANELS),
+    idle: normalizeTargetIdle(source.idle),
   });
 }
 

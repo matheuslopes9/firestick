@@ -18,9 +18,15 @@ const { createSystemStore } = require('./systemSettings');
 const { createRemoteAccess } = require('./remoteAccess');
 const { getAutostart, setAutostart, startsInTray } = require('./startup');
 const { createUpdater, parseFeedConfig } = require('./updater');
+const {
+  IdleError, createIdleFiles, decodeIdleImage, imageId, resolveIdle, validateIdleOptions,
+} = require('./idleScreen');
 
 const queryMonitors = createMonitorQuery();
 const IDENTIFY_MS = 4000;
+/** Procura versão nova um pouco depois de abrir (rede e painéis já de pé) e a cada 6 h. */
+const UPDATE_FIRST_CHECK_MS = 60 * 1000;
+const UPDATE_CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
 const DISPLAY_CHANGE_DEBOUNCE_MS = 800;
 const SOURCE_ID_PATTERN = /^(screen|window):[\w:-]{1,100}$/;
 
@@ -42,6 +48,7 @@ let store;
 let systemStore;
 let remoteAccess = null;
 let appUpdater = null;
+let idleFiles = null;
 let win = null;
 let tray = null;
 let pendingCapture = null;
@@ -124,6 +131,7 @@ async function saveTv(ctx, input) {
     id: existing ? existing.id : newTvId(state.tvs),
     enabled: existing?.enabled ?? true,
     panels: existing?.panels,
+    idle: existing?.idle,
   });
   const duplicate = isMonitorTarget(tv)
     && state.tvs.find((item) => item.id !== tv.id && isMonitorTarget(item) && sameMonitor(item, tv));
@@ -155,6 +163,7 @@ async function removeTv(ctx, id) {
   const tvs = state.tvs.filter((tv) => tv.id !== id);
   const activeTvId = state.activeTvId === id ? (tvs[0]?.id ?? null) : state.activeTvId;
   store.save({ tvs, activeTvId });
+  pruneIdleImages();
   await syncMonitorPanels();
   return publicState(ctx);
 }
@@ -212,9 +221,13 @@ async function setDisplay(ctx, input) {
 /** Status de todas as TVs em paralelo (para os indicadores do topo). */
 async function statusAll() {
   const { tvs } = loadState();
+  const global = systemStore.load().idle;
   const entries = await Promise.all(tvs.map(async (tv) => {
     try {
       const status = await clientFor(tv, { timeoutMs: STATUS_TIMEOUT_MS }).status();
+      if (!isMonitorTarget(tv)) {
+        reconcileTvIdle(tv, status, global);
+      }
       return [tv.id, { ok: true, status }];
     } catch (err) {
       return [tv.id, { ok: false, error: err.message }];
@@ -340,6 +353,7 @@ function stopRunner(id) {
 /** Abre/fecha/move as janelas de painel conforme o cadastro e os monitores ligados agora. */
 async function syncNow() {
   const targets = loadState().tvs.filter(isMonitorTarget);
+  const global = systemStore.load().idle;
   const { displays, info } = await monitorInfo();
   const wanted = new Set();
   for (const tv of targets) {
@@ -350,17 +364,22 @@ async function syncNow() {
     wanted.add(tv.id);
     const displayId = String(display.id);
     const current = panelRunners.get(tv.id);
+    const idle = resolveIdle(tv.idle, global);
     if (current?.displayId === displayId) {
       if (!sameBounds(current.bounds, display.bounds)) {
         current.surface.moveTo(display.bounds);
         current.bounds = display.bounds;
       }
+      if (current.idleKey !== idleKey(idle)) {
+        current.surface.setIdle(surfaceIdle(idle));
+        current.idleKey = idleKey(idle);
+      }
       continue;
     }
     stopRunner(tv.id);
-    const surface = createMonitorSurface({ bounds: display.bounds, title: tv.name });
+    const surface = createMonitorSurface({ bounds: display.bounds, title: tv.name, idle: surfaceIdle(idle) });
     const runner = createPanelRunner({ panels: tv.panels, display: tv.display, surface });
-    panelRunners.set(tv.id, { runner, surface, displayId, bounds: display.bounds });
+    panelRunners.set(tv.id, { runner, surface, displayId, bounds: display.bounds, idleKey: idleKey(idle) });
   }
   [...panelRunners.keys()].filter((id) => !wanted.has(id)).forEach(stopRunner);
 }
@@ -455,6 +474,145 @@ async function identifyMonitors() {
     setTimeout(() => !overlay.isDestroyed() && overlay.close(), IDENTIFY_MS);
   }
   return [...info.values()];
+}
+
+// ---- Tela de descanso (imagem quando não há telas configuradas) ------------------------
+
+/** Chave do que o destino mostra sem telas: sem imagem, o encaixe não importa. */
+const idleKey = (idle) => (idle.image ? `${idle.image}|${idle.fit}` : 'none');
+
+/** O que a janela do monitor precisa: caminho do arquivo e encaixe. */
+const surfaceIdle = (idle) => ({ file: idle.image ? idleFiles.path(idle.image) : null, fit: idle.fit });
+
+function idleDataUrl(name) {
+  const bytes = name ? idleFiles.read(name) : null;
+  return bytes ? `data:image/jpeg;base64,${bytes.toString('base64')}` : null;
+}
+
+/** Imagem geral + a do destino selecionado (com prévia) para a interface. */
+function getIdle(ctx) {
+  const global = systemStore.load().idle;
+  const tv = selectedTv(ctx);
+  return {
+    global: { fit: global.fit, image: idleDataUrl(global.image) },
+    target: tv
+      ? {
+        id: tv.id,
+        name: tv.name,
+        kind: tv.kind,
+        mode: tv.idle.mode,
+        fit: tv.idle.fit,
+        image: idleDataUrl(tv.idle.image),
+        showing: resolveIdle(tv.idle, global).source,
+      }
+      : null,
+  };
+}
+
+/** Apaga da pasta as imagens que nenhum destino nem a geral usam mais. */
+function pruneIdleImages() {
+  const keep = new Set([systemStore.load().idle.image, ...loadState().tvs.map((tv) => tv.idle.image)].filter(Boolean));
+  idleFiles.prune(keep);
+}
+
+function requireIdleScope(scope) {
+  if (scope !== 'global' && scope !== 'target') {
+    throw new IdleError('Escolha se a imagem é a geral ou a da TV selecionada.');
+  }
+  return scope;
+}
+
+function updateTargetIdle(ctx, changes) {
+  const state = loadState();
+  const tv = activeTv(ctx, state);
+  store.save({ ...state, tvs: state.tvs.map((item) => (item.id === tv.id ? { ...item, idle: { ...item.idle, ...changes } } : item)) });
+}
+
+/** Fire TV → o que ela confirmou ter (id da imagem + encaixe), para só reenviar se mudou. */
+const tvIdleKnown = new Map();
+const tvIdlePushing = new Set();
+/** Falhou ao enviar: a verificação em segundo plano espera antes de mandar a imagem de novo. */
+const tvIdleFailedAt = new Map();
+const IDLE_RETRY_MS = 60 * 1000;
+
+/**
+ * Envia à Fire TV a imagem que ela deve mostrar sem telas.
+ * @returns {Promise<string|null>} aviso para a interface, ou null se deu certo / já estava certo
+ */
+async function pushIdleToTv(tv, global) {
+  const idle = resolveIdle(tv.idle, global);
+  const key = idleKey(idle);
+  if (tvIdleKnown.get(tv.id) === key || tvIdlePushing.has(tv.id)) {
+    return null;
+  }
+  tvIdlePushing.add(tv.id);
+  try {
+    const bytes = idle.image ? idleFiles.read(idle.image) : null;
+    await createTvClient(tv).setIdle({
+      id: bytes ? imageId(idle.image) : null,
+      fit: idle.fit,
+      data: bytes ? bytes.toString('base64') : null,
+    });
+    tvIdleKnown.set(tv.id, key);
+    tvIdleFailedAt.delete(tv.id);
+    return null;
+  } catch (err) {
+    tvIdleFailedAt.set(tv.id, Date.now());
+    if (err.status === 404) {
+      return `${tv.name}: o app desta TV é de uma versão sem tela de descanso. Atualize-o com scripts\\deploy-tv.ps1.`;
+    }
+    return `${tv.name} não recebeu agora (${err.message}). Ela recebe sozinha quando voltar a ficar online.`;
+  } finally {
+    tvIdlePushing.delete(tv.id);
+  }
+}
+
+/** No status de cada TV: se ela mostra outra imagem que a configurada, reenvia (em segundo plano). */
+function reconcileTvIdle(tv, status, global) {
+  const reported = status?.idle;
+  if (!reported || typeof reported !== 'object') {
+    return; // app da TV antigo, sem tela de descanso
+  }
+  if (Date.now() - (tvIdleFailedAt.get(tv.id) ?? 0) < IDLE_RETRY_MS) {
+    return;
+  }
+  tvIdleKnown.set(tv.id, reported.id ? `${reported.id}.jpg|${reported.fit}` : 'none');
+  pushIdleToTv(tv, global).then((warning) => warning && console.warn(warning));
+}
+
+/** Depois de mudar a geral ou a de um destino: monitores na hora, Fire TVs pela rede. */
+async function applyIdleChange(ctx) {
+  pruneIdleImages();
+  await syncMonitorPanels();
+  const global = systemStore.load().idle;
+  const tvs = loadState().tvs.filter((tv) => !isMonitorTarget(tv));
+  const warnings = (await Promise.all(tvs.map((tv) => pushIdleToTv(tv, global)))).filter(Boolean);
+  return { ...getIdle(ctx), warnings };
+}
+
+/** Nova imagem (JPEG em base64, já reduzida pela interface) ou null para remover. */
+async function setIdleImage(ctx, input) {
+  const scope = requireIdleScope(input?.scope);
+  const name = input?.data === null ? null : idleFiles.write(decodeIdleImage(input?.data));
+  if (scope === 'global') {
+    systemStore.updateIdle({ image: name });
+  } else {
+    // Enviar uma imagem própria já passa o destino a usá-la.
+    updateTargetIdle(ctx, name ? { image: name, mode: 'custom' } : { image: null });
+  }
+  return applyIdleChange(ctx);
+}
+
+/** Encaixe (cover/contain) e, para o destino, qual imagem usar (global/custom/default). */
+async function setIdleOptions(ctx, input) {
+  const scope = requireIdleScope(input?.scope);
+  const changes = validateIdleOptions(input, { allowMode: scope === 'target' });
+  if (scope === 'global') {
+    systemStore.updateIdle(changes);
+  } else {
+    updateTargetIdle(ctx, changes);
+  }
+  return applyIdleChange(ctx);
 }
 
 // ---- Sistema (acesso pela rede, iniciar com o Windows) -----------------------------
@@ -553,6 +711,26 @@ async function checkUpdate(ctx) {
   return systemInfo(ctx);
 }
 
+/** Em segundo plano: só avisa (bandeja) que há versão nova; instalar continua sendo um clique. */
+let notifiedVersion = null;
+
+async function autoCheckUpdate() {
+  try {
+    const info = await appUpdater.autoCheck();
+    if (info.status === 'available' && info.latest && info.latest !== notifiedVersion) {
+      notifiedVersion = info.latest;
+      tray?.notifyUpdate(info.latest);
+    }
+  } catch (err) {
+    console.warn('Falha ao procurar atualização em segundo plano:', err.message);
+  }
+}
+
+function scheduleUpdateChecks() {
+  setTimeout(autoCheckUpdate, UPDATE_FIRST_CHECK_MS);
+  setInterval(autoCheckUpdate, UPDATE_CHECK_EVERY_MS);
+}
+
 // ---- API (app por IPC e página web pela rede) --------------------------------------
 
 function requireInteger(value, min, max, label) {
@@ -627,12 +805,15 @@ const API = Object.freeze({
   setUpdateToken,
   checkUpdate,
   installUpdate: () => appUpdater.install(),
+  getIdle: (ctx) => getIdle(ctx),
+  setIdleImage,
+  setIdleOptions,
 });
 
 /** Só fazem sentido no próprio PC (captura de tela e área de transferência dele). */
 const LOCAL_ONLY = new Set(['castOffer', 'selectCapture', 'readClipboard', 'writeClipboard']);
 /** Mudanças feitas pela rede que a janela do app precisa mostrar. */
-const CHANGES_TARGETS = new Set(['saveTv', 'removeTv', 'setMonitorEnabled', 'savePanels']);
+const CHANGES_TARGETS = new Set(['saveTv', 'removeTv', 'setMonitorEnabled', 'savePanels', 'setIdleImage', 'setIdleOptions']);
 
 const isWebAllowed = (method) => Object.hasOwn(API, method) && !LOCAL_ONLY.has(method);
 
@@ -748,6 +929,7 @@ if (!app.requestSingleInstanceLock()) {
     const settingsDir = path.join(app.getPath('appData'), SETTINGS_DIR);
     store = createStore(path.join(settingsDir, 'tv-painel.json'));
     systemStore = createSystemStore(path.join(settingsDir, 'sistema.json'));
+    idleFiles = createIdleFiles(path.join(settingsDir, 'descanso'));
     appUpdater = createAppUpdater();
     remoteAccess = createRemoteAccess({
       systemStore,
@@ -763,6 +945,7 @@ if (!app.requestSingleInstanceLock()) {
     watchDisplays();
     syncMonitorPanels();
     remoteAccess.apply();
+    scheduleUpdateChecks();
   });
 
   // Se fechar o app no meio de uma transmissão, avisa a TV antes de sair

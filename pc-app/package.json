@@ -28,7 +28,8 @@
     "publish": [
       {
         "provider": "github",
-        "private": true,
+        "owner": "matheuslopes9",
+        "repo": "firestick",
         "releaseType": "release"
       }
     ],

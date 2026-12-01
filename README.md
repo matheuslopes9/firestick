@@ -21,6 +21,18 @@ Transforma o Firestick numa tela de monitoramento e de apresentação:
 
 Os painéis não dependem do PC: a TV guarda a lista e segue funcionando sozinha, inclusive depois de reiniciar.
 
+## Download
+
+A última versão fica sempre nestes links:
+
+| O quê | Link |
+|---|---|
+| App do PC: **instalador** (recomendado, se atualiza sozinho) | [TV-Painel-Controle-Setup.exe](https://github.com/matheuslopes9/firestick/releases/latest/download/TV-Painel-Controle-Setup.exe) |
+| App do PC: portátil (sem instalar, não se atualiza) | [TV-Painel-Controle.exe](https://github.com/matheuslopes9/firestick/releases/latest/download/TV-Painel-Controle.exe) |
+| App da Fire TV | [TV-Painel-FireTV.apk](https://github.com/matheuslopes9/firestick/releases/latest/download/TV-Painel-FireTV.apk) |
+
+Todas as versões e as novidades: <https://github.com/matheuslopes9/firestick/releases>.
+
 ## Instalação
 
 ### 1. App da TV (uma vez)
@@ -99,30 +111,48 @@ Como funciona:
 
 > **Segurança:** a página usa HTTP sem criptografia, só dentro da rede da empresa. Use uma senha própria, e não a do Windows, e nunca exponha a porta 8780 à internet.
 
-### 7. Iniciar com o Windows
+### 7. Tela de descanso (imagem quando não há telas)
+
+Quando uma TV ou monitor não tem nenhuma tela no rodízio, em vez da tela padrão (*"Nenhuma tela configurada"* no monitor e IP/código na Fire TV) ele pode mostrar uma imagem: o logo da empresa, um aviso, uma foto…
+
+- **Imagem geral**: aba **Sistema → Tela de descanso geral** → *Escolher imagem…*. Vale para todas as TVs e monitores que usam a geral (o padrão).
+- **Por TV/monitor**: aba **Telas**, cartão *Tela de descanso*, para a TV selecionada no topo: **Usar a geral**, **Imagem própria** (escolha uma só para ela) ou **Tela padrão** (sem imagem).
+- **Encaixe**: *Preencher* ocupa a tela toda (pode cortar as bordas) e *Imagem inteira* mostra tudo (pode sobrar faixa preta).
+
+Qualquer imagem serve (JPG, PNG, WebP, GIF, BMP). O app reduz para Full HD (1920×1080, JPEG) antes de enviar. Vale na hora, sem precisar salvar as telas, e também funciona pela página web. Os monitores do PC trocam de imagem na hora. As Fire TVs recebem pela rede: se uma estiver desligada, ela recebe sozinha quando voltar a ficar online. A Fire TV precisa do app **1.1.0** ou mais novo. Com o app antigo, o PC avisa para atualizá-lo (`deploy-tv.ps1` ou o APK do Download). Com a imagem na tela, o botão **☰** do controle continua mostrando o IP e o código.
+
+As imagens ficam em `%APPDATA%\tv-painel-controle\descanso\` (as trocadas são apagadas) e, na Fire TV, na pasta do app.
+
+### 8. Iniciar com o Windows
 
 Ligado pelo instalador ou, depois, na aba **Sistema** → *Abrir o TV Painel quando o Windows ligar*. A opção usa a entrada *TV Painel Controle* em `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, que também aparece no *Gerenciador de Tarefas → Aplicativos de inicialização*. Se ela for desativada por lá, a aba Sistema avisa; ligar de novo pela aba reativa.
 
-### 8. Atualizar o app do PC (GitHub Releases)
+### 9. Versões e atualização (GitHub Releases)
 
-O código fica num repositório **privado** no GitHub. Cada versão publicada lá vira uma *release* com o instalador, e o PC controlador baixa e instala pela aba **Sistema → Atualizações**, também pela página web.
+As versões são publicadas nas **Releases deste mesmo repositório** (público): o app do PC se atualiza por elas sem token, e qualquer pessoa baixa o `.exe` pelos links da seção *Download*. O GitHub Actions publica com o token automático dele: não há token nem secret para configurar.
 
-**Publicar uma versão** (no PC de desenvolvimento, com `gh auth login` feito uma vez):
+**Lançar uma versão** (no PC de desenvolvimento; não precisa do `gh` nem de token):
 
 ```powershell
-git add -A; git commit -m "fix: o que mudou"      # 1. salve as mudanças no git
-scripts\release-pc.ps1 -Notes "O que mudou"       # 2. sobe a versão, testa, envia e publica
+git add -A; git commit -m "feat: o que mudou"                    # 1. salve as mudanças no git
+scripts\release-pc.ps1 -Bump minor -Notes "O que mudou"          # 2. sobe a versão, testa, cria a tag e envia
 ```
 
-O `release-pc.ps1` sobe a versão (`1.0.1` → `1.0.2`; `-Bump minor` ou `-Bump major` para saltos maiores), roda os testes, faz commit e tag `vX.Y.Z`, envia ao GitHub e publica a release com o instalador e o `latest.yml` (o arquivo que o app consulta).
+O `release-pc.ps1` sobe a versão (`patch`: `1.1.0` → `1.1.1`; `-Bump minor` → `1.2.0`; `-Bump major` → `2.0.0`), roda os testes, faz o commit e a tag `vX.Y.Z` (com as novidades na mensagem) e envia ao GitHub. A tag dispara o **GitHub Actions** (*Actions → Release*, uns 10 minutos), que:
 
-**No PC controlador (uma vez):** crie no GitHub um *fine-grained token* (*Settings → Developer settings → Personal access tokens → Fine-grained tokens*), só para este repositório, com a permissão **Contents: Read-only** e validade longa. Cole o token em **Sistema → Atualizações → Token do GitHub** e clique em *Salvar*. O token fica cifrado pelo Windows (DPAPI) no `sistema.json` e nunca volta para a tela.
+1. roda os testes do app da TV e gera o APK;
+2. roda os testes do app do PC e gera o instalador e o portátil;
+3. publica a release `vX.Y.Z` (aba *Releases* deste repositório) com `TV-Painel-Controle-Setup.exe`, `TV-Painel-Controle.exe`, `TV-Painel-FireTV.apk` e o `latest.yml` (o arquivo que o app consulta).
 
-**Atualizar:** *Procurar atualização* mostra a versão nova e as novidades. *Atualizar agora* baixa o instalador (o app confere o `sha512` publicado), fecha, instala em silêncio e abre de novo. Leva cerca de 1 minuto. Pela página web, ela recarrega sozinha quando o app volta e pede a senha de novo. A atualização mantém o *Iniciar com o Windows* e o firewall como estavam.
+Se o Actions falhar depois da tag enviada, corrija e rode de novo em *Actions → Release → Run workflow* informando a tag.
 
-- Só funciona no app instalado pelo instalador. O `npm start` e o portátil mostram *INDISPONÍVEL*.
-- O endereço de onde baixar vem embutido no instalador. Pela página web só dá para informar o token, nunca trocar o repositório.
+**No PC controlador:** o app procura versão nova sozinho (1 minuto depois de abrir e a cada 6 horas) e avisa na bandeja. Em **Sistema → Atualizações**, *Atualizar agora* baixa o instalador (o app confere o `sha512` publicado), fecha, instala em silêncio e abre de novo. Leva cerca de 1 minuto. Pela página web, ela recarrega sozinha quando o app volta e pede a senha de novo. A atualização mantém o *Iniciar com o Windows*, o firewall e todas as configurações.
+
+- Só funciona no app instalado pelo instalador. O `npm start` e o portátil mostram *INDISPONÍVEL* (o portátil se atualiza baixando o novo pelo link).
+- O endereço de onde baixar vem embutido no instalador. Pela página web não dá para trocá-lo.
 - O app não instala versões mais antigas do que a instalada.
+- **Vindo da versão 1.0.x (que pedia token):** se o token estiver cadastrado, ela já acha a versão nova. Senão, instale uma vez o `TV-Painel-Controle-Setup.exe` pelo link de *Download*, por cima: as configurações ficam e daí em diante ele atualiza sem token.
+- **App da Fire TV:** a versão vai no `tv-app/app/build.gradle` (`versionCode` e `versionName`; suba os dois a cada mudança no app da TV). O APK de cada release é instalado com `scripts\deploy-tv.ps1` ou por ADB: `adb install -r TV-Painel-FireTV.apk`.
 
 ## Uso
 
@@ -155,6 +185,7 @@ Todas as rotas, exceto `/api/ping`, exigem o cabeçalho `X-TV-Token: <código>`.
 | POST | `/api/resume` · `/api/reload` · `/api/cast/stop` | `{}` |
 | POST | `/api/cast/offer` | `{ "sdp": "v=0…" }` → `{ "sdp": "<answer>" }` |
 | POST | `/api/display` | `{ "horizontal": 96, "vertical": 95, "guide": true }` — ajuste da imagem (80–110%); `guide` mostra a moldura |
+| POST | `/api/idle` | `{ "id": "<32 hex>", "fit": "cover", "data": "<JPEG em base64>" }` — tela de descanso (até 4 MB); `id` e `data` `null` voltam à tela padrão. O `/api/status` devolve `idle: { id, fit }` |
 
 Outras ferramentas também podem mandar a TV mostrar algo. Por exemplo, um alerta do monitoramento pode chamar `/api/show`.
 
@@ -163,7 +194,7 @@ Outras ferramentas também podem mandar a TV mostrar algo. Por exemplo, um alert
 ## Testes
 
 ```powershell
-cd pc-app; npm test             # config, cliente HTTP, rodízio, página web, senha, inicialização, atualização (node:test, com cobertura)
+cd pc-app; npm test             # config, cliente HTTP, rodízio, página web, senha, inicialização, atualização, tela de descanso (node:test, com cobertura)
 scripts\build-tv.ps1            # inclui os testes JUnit do app da TV
 ```
 

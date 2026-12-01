@@ -3,6 +3,8 @@
 const DEFAULT_TIMEOUT_MS = 5000;
 const CAST_TIMEOUT_MS = 20000;
 const FRAME_TIMEOUT_MS = 10000;
+/** A imagem de descanso tem até alguns MB: o Firestick leva um tempo para receber e gravar. */
+const IDLE_TIMEOUT_MS = 30000;
 
 class TvError extends Error {
   constructor(message, status) {
@@ -69,6 +71,8 @@ function createTvClient({ host, port, token }, { fetchImpl = fetch, timeoutMs = 
     castStop: () => request('POST', '/api/cast/stop', {}),
     /** Ajuste horizontal/vertical da imagem; guide mostra a moldura de referência na TV. */
     setDisplay: ({ horizontal, vertical, guide = true }) => request('POST', '/api/display', { horizontal, vertical, guide }),
+    /** Tela de descanso: id + JPEG em base64 (ou id/data null para voltar à tela padrão). */
+    setIdle: ({ id, fit, data }) => request('POST', '/api/idle', { id, fit, data }, IDLE_TIMEOUT_MS),
   });
 }
 

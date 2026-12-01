@@ -43,6 +43,8 @@
       token: $('update-token'),
       tokenTag: $('update-token-tag'),
       tokenClear: $('update-token-clear'),
+      downloadLine: $('update-download-line'),
+      downloadUrl: $('update-download-url'),
     };
     const UPDATE_POLL_MS = 1000;
     const RESTART_POLL_MS = 3000;
@@ -124,7 +126,7 @@
         case 'downloading': return ['paused', 'BAIXANDO', `Baixando a versão ${updates.latest}… ${updates.percent ?? 0}%`];
         case 'installing': return ['paused', 'INSTALANDO', 'Instalando. O app fecha e abre de novo sozinho em instantes…'];
         case 'error': return ['live', 'ERRO', null];
-        default: return ['idle', updates.hasToken ? 'NÃO VERIFICADO' : 'SEM TOKEN', null];
+        default: return ['idle', updates.needsToken && !updates.hasToken ? 'SEM TOKEN' : 'NÃO VERIFICADO', null];
       }
     }
 
@@ -132,6 +134,10 @@
       el.updateVersion.textContent = updates.version;
       el.updateRepoLine.hidden = !updates.repo;
       el.updateRepo.textContent = updates.repo ?? '';
+      // Repositório de versões público: nenhum token. O formulário só aparece se for privado.
+      el.tokenForm.hidden = !updates.needsToken;
+      el.downloadLine.hidden = !updates.releasesUrl;
+      el.downloadUrl.textContent = updates.releasesUrl ?? '';
       el.tokenTag.textContent = updates.hasToken ? 'cadastrado' : 'não cadastrado';
       el.tokenClear.hidden = !updates.hasToken;
       el.token.placeholder = updates.hasToken ? 'cole outro para trocar' : 'github_pat_…';
@@ -156,7 +162,7 @@
       el.updateProgress.value = updates.percent ?? 0;
       el.updateNotes.textContent = updates.notes ?? '';
       el.updateNotes.hidden = !(updates.status === 'available' && updates.notes);
-      el.updateCheck.disabled = busy || !updates.hasToken;
+      el.updateCheck.disabled = busy || (updates.needsToken && !updates.hasToken);
       el.updateInstall.hidden = updates.status !== 'available';
       el.updateInstall.disabled = busy;
       if (busy) {

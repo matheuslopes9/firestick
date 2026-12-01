@@ -1,19 +1,22 @@
 ﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
-  Publica uma versão nova do app do PC no GitHub Releases.
-  O PC controlador vê a versão em Sistema -> Atualizações e instala com um clique.
+  Lança uma versão nova: sobe a versão, testa, cria a tag vX.Y.Z e envia ao GitHub.
+  O GitHub Actions (.github/workflows/release.yml) gera o instalador, o portátil e o APK
+  e publica tudo no repositório público de releases. O PC controlador vê a versão nova
+  sozinho (e em Sistema -> Atualizações).
 .DESCRIPTION
-  1. Confere se o git está limpo e o gh logado.
-  2. Sobe a versão do pc-app (patch por padrão), roda os testes.
-  3. Faz commit + tag vX.Y.Z e envia ao GitHub.
-  4. Gera o instalador e publica a release (Setup.exe + latest.yml + blockmap).
+  1. Confere se o git está limpo e se há o remote "origin".
+  2. Sobe a versão do pc-app (patch por padrão) e roda os testes.
+  3. Faz commit + tag anotada vX.Y.Z (a mensagem da tag vira as novidades da release).
+  4. Envia o commit e a tag. Acompanhe em GitHub -> Actions -> Release.
+  Não precisa do gh nem de token neste PC: quem publica é o Actions (secret RELEASES_TOKEN).
 .PARAMETER Bump
   patch (1.0.0 -> 1.0.1), minor (1.0.0 -> 1.1.0) ou major (1.0.0 -> 2.0.0).
 .PARAMETER Notes
-  Texto das novidades; aparece na tela de atualização.
+  Texto das novidades; aparece na release e na tela de atualização do app.
 .EXAMPLE
-  scripts\release-pc.ps1 -Notes "Corrige o rodízio da TV da recepção"
+  scripts\release-pc.ps1 -Bump minor -Notes "Tela de descanso com imagem"
 #>
 param(
     [ValidateSet('patch', 'minor', 'major')][string]$Bump = 'patch',
@@ -34,26 +37,19 @@ function Assert-LastExit([string]$Step) {
 
 Set-Location $ProjectRoot
 
-& gh auth status *> $null
-if ($LASTEXITCODE -ne 0) {
-    Write-Host 'O gh não está logado. Rode: gh auth login' -ForegroundColor Red
-    exit 1
-}
 if (git status --porcelain) {
-    Write-Host 'Há mudanças sem commit. Faça o commit (ou descarte) antes de publicar.' -ForegroundColor Red
+    Write-Host 'Há mudanças sem commit. Faça o commit (ou descarte) antes de lançar.' -ForegroundColor Red
     git status --short
     exit 1
 }
-& git remote get-url origin *> $null
+$remote = (& git remote get-url origin 2>$null)
 Assert-LastExit 'O repositório não tem remote "origin" no GitHub'
-
-# O shell do VS Code herda ELECTRON_RUN_AS_NODE; ele atrapalha o electron-builder.
-Remove-Item Env:ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue
+$branch = (& git rev-parse --abbrev-ref HEAD).Trim()
 
 Set-Location $PcApp
 $version = (& npm version $Bump --no-git-tag-version).Trim().TrimStart('v')
 Assert-LastExit 'npm version'
-Write-Host "Versão nova: $version" -ForegroundColor Cyan
+Write-Host "Versão nova: $version (branch $branch)" -ForegroundColor Cyan
 
 & npm test
 if ($LASTEXITCODE -ne 0) {
@@ -63,31 +59,26 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 Set-Location $ProjectRoot
+if (-not $Notes) { $Notes = "Versão $version" }
 git add pc-app/package.json pc-app/package-lock.json
-git commit -m "chore: release pc-app v$version"
+git commit -m "chore: release v$version"
 Assert-LastExit 'git commit'
-git tag -a "v$version" -m "pc-app v$version"
-git push origin HEAD --follow-tags
-Assert-LastExit 'git push'
-
-Set-Location $PcApp
-$env:GH_TOKEN = (& gh auth token).Trim()
-$builderArgs = @('--win', 'nsis', '--publish', 'always')
-# As novidades vão por arquivo: aspas, & e % no texto quebrariam a linha de comando do npx.
-$notesFile = $null
-if ($Notes) {
-    $notesFile = Join-Path $env:TEMP "tv-painel-release-notes-$version.md"
-    [IO.File]::WriteAllText($notesFile, $Notes, (New-Object Text.UTF8Encoding $false))
-    $builderArgs += "--config.releaseInfo.releaseNotesFile=$notesFile"
-}
-& npx electron-builder @builderArgs
-$builderExit = $LASTEXITCODE
-Remove-Item Env:GH_TOKEN -ErrorAction SilentlyContinue
-if ($notesFile) { Remove-Item $notesFile -ErrorAction SilentlyContinue }
-if ($builderExit -ne 0) {
-    Write-Host 'Falhou ao gerar/publicar o instalador. A tag já foi enviada; rode "npm run release" em pc-app depois de corrigir.' -ForegroundColor Red
+# Mensagem por arquivo: aspas e quebras de linha nas novidades não quebram a linha de comando.
+$notesFile = Join-Path $env:TEMP "tv-painel-release-notes-$version.txt"
+[IO.File]::WriteAllText($notesFile, $Notes, (New-Object Text.UTF8Encoding $false))
+git tag -a "v$version" -F $notesFile
+$tagExit = $LASTEXITCODE
+Remove-Item $notesFile -ErrorAction SilentlyContinue
+if ($tagExit -ne 0) {
+    Write-Host 'Falhou ao criar a tag.' -ForegroundColor Red
     exit 1
 }
+git push origin $branch
+Assert-LastExit 'git push do commit'
+git push origin "v$version"
+Assert-LastExit 'git push da tag'
 
+$repoPage = $remote -replace '\.git$', '' -replace '^git@github\.com:', 'https://github.com/'
 Write-Host ''
-Write-Host "Publicado v$version. No PC controlador: Sistema -> Atualizações -> Procurar atualização." -ForegroundColor Green
+Write-Host "Tag v$version enviada. O GitHub Actions gera e publica a release (uns 10 minutos):" -ForegroundColor Green
+Write-Host "  $repoPage/actions"

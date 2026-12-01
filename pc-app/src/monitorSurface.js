@@ -6,6 +6,7 @@
  * com sessão própria e persistente (o login nas páginas sobrevive ao reiniciar).
  */
 const path = require('node:path');
+const { pathToFileURL } = require('node:url');
 const { BrowserWindow, WebContentsView, session } = require('electron');
 const { paneBounds } = require('./layouts');
 
@@ -107,10 +108,20 @@ async function applyZoom(pane) {
   }
 }
 
+/** Query da página de descanso: nome do painel e, se houver, a imagem e o encaixe. */
+function idleQuery(title, idle) {
+  const query = { name: title };
+  if (idle?.file) {
+    query.img = pathToFileURL(idle.file).href;
+    query.fit = idle.fit === 'contain' ? 'contain' : 'cover';
+  }
+  return query;
+}
+
 /**
- * @param {{ bounds: Electron.Rectangle, title: string }} options
+ * @param {{ bounds: Electron.Rectangle, title: string, idle?: { file: string|null, fit: string } }} options
  */
-function createMonitorSurface({ bounds, title }) {
+function createMonitorSurface({ bounds, title, idle = null }) {
   const win = new BrowserWindow({
     ...bounds,
     title,
@@ -123,7 +134,9 @@ function createMonitorSurface({ bounds, title }) {
   });
   win.removeMenu();
   win.webContents.on('will-navigate', (event) => event.preventDefault());
-  win.loadFile(path.join(RENDERER_DIR, 'panel-idle.html'), { query: { name: title } });
+  const loadIdlePage = (next) => win.loadFile(path.join(RENDERER_DIR, 'panel-idle.html'), { query: idleQuery(title, next) })
+    .catch(() => { /* janela fechada no meio do carregamento */ });
+  loadIdlePage(idle);
   win.once('ready-to-show', () => {
     win.showInactive();
     win.setFullScreen(true);
@@ -328,6 +341,12 @@ function createMonitorSurface({ bounds, title }) {
     mirror,
     stopMirror,
     setFit,
+    /** Troca a imagem da tela de descanso (o fundo da janela, visível quando não há telas). */
+    setIdle(next) {
+      if (!win.isDestroyed()) {
+        loadIdlePage(next);
+      }
+    },
     /** O monitor mudou de lugar/resolução: a janela acompanha. */
     moveTo(nextBounds) {
       if (win.isDestroyed()) {

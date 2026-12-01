@@ -13,6 +13,7 @@
     'showScreen', 'paneFrame', 'paneInput', 'paneCopy', 'listSources', 'identifyMonitors', 'castStop',
     'getSystem', 'setRemoteAccess', 'setRemotePassword', 'setRemoteHost', 'setAutostart',
     'getUpdate', 'setUpdateToken', 'checkUpdate', 'installUpdate',
+    'getIdle', 'setIdleImage', 'setIdleOptions',
   ]);
   const CAST_MESSAGE = 'Pela página web não dá para transmitir a tela deste computador para a Fire TV: '
     + 'use o app no PC. Para os monitores do PC controlador, use “Espelhar no monitor”.';

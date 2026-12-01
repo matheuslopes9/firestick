@@ -143,6 +143,37 @@ public class ApiRouterTest {
         assertTrue(handler.calls.isEmpty());
     }
 
+    private static final String IDLE_ID = "0123456789abcdef0123456789abcdef";
+
+    @Test
+    public void idle_acceptsImageAndRemoval() throws Exception {
+        ApiRouter.Result result = call("POST", "/api/idle", TOKEN,
+                "{\"id\":\"" + IDLE_ID + "\",\"fit\":\"contain\",\"data\":\"/9j/4AAQ+w==\"}");
+
+        assertEquals(200, result.status);
+        assertEquals("idle:" + IDLE_ID + ":contain:12", handler.calls.get(0));
+        JSONObject data = new JSONObject(result.body).getJSONObject("data");
+        assertEquals(IDLE_ID, data.getString("id"));
+        assertEquals("contain", data.getString("fit"));
+
+        assertEquals(200, call("POST", "/api/idle", TOKEN, "{\"id\":null,\"data\":null}").status);
+        assertEquals("idle:null:cover:null", handler.calls.get(1));
+    }
+
+    @Test
+    public void idle_rejectsBadInputBeforeHandler() {
+        String img = "\"data\":\"/9j/4AAQ\"";
+        assertEquals(400, call("POST", "/api/idle", TOKEN, "{\"id\":\"" + IDLE_ID + "\"}").status);
+        assertEquals(400, call("POST", "/api/idle", TOKEN, "{" + img + "}").status);
+        assertEquals(400, call("POST", "/api/idle", TOKEN, "{\"id\":\"../x\"," + img + "}").status);
+        assertEquals(400, call("POST", "/api/idle", TOKEN,
+                "{\"id\":\"" + IDLE_ID + "\",\"fit\":\"stretch\"," + img + "}").status);
+        assertEquals(400, call("POST", "/api/idle", TOKEN,
+                "{\"id\":\"" + IDLE_ID + "\",\"data\":\"abc'><script>\"}").status);
+        assertEquals(400, call("POST", "/api/idle", TOKEN, "{\"id\":5,\"data\":5}").status);
+        assertTrue(handler.calls.isEmpty());
+    }
+
     @Test
     public void simpleCommands_reachHandler() {
         call("POST", "/api/resume", TOKEN, "");
@@ -328,6 +359,11 @@ public class ApiRouterTest {
         public void applyDisplayFit(DisplayFit next, boolean showGuide) {
             fit = next;
             calls.add("fit:" + next.horizontal + "x" + next.vertical + ":" + showGuide);
+        }
+
+        @Override
+        public void applyIdle(String id, String fitMode, String base64) {
+            calls.add("idle:" + id + ":" + fitMode + ":" + (base64 == null ? "null" : base64.length()));
         }
     }
 }

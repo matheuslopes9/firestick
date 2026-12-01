@@ -7,6 +7,7 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const { DEFAULT_GLOBAL_IDLE, normalizeGlobalIdle } = require('./idleScreen');
 
 const REMOTE = Object.freeze({
   DEFAULT_PORT: 8780,
@@ -24,6 +25,8 @@ const DEFAULT_SYSTEM = Object.freeze({
   remote: Object.freeze({ enabled: true, port: REMOTE.DEFAULT_PORT, password: null, customHost: null }),
   // token: token do GitHub já cifrado pelo Windows (safeStorage/DPAPI), em base64.
   updates: Object.freeze({ token: null }),
+  // Tela de descanso geral: imagem (nome do arquivo na pasta "descanso") e encaixe.
+  idle: DEFAULT_GLOBAL_IDLE,
 });
 
 /** Token cifrado em base64; o texto do token nunca vai para o arquivo. */
@@ -145,6 +148,7 @@ function normalizeSystem(raw) {
         ? sealed
         : null,
     }),
+    idle: normalizeGlobalIdle(raw?.idle),
   });
 }
 
@@ -182,7 +186,13 @@ function createSystemStore(filePath, logger = console) {
     return save({ ...current, updates: { ...current.updates, ...changes } });
   }
 
-  return Object.freeze({ load, save, updateRemote, updateUpdates });
+  /** Idem para o bloco "idle" (tela de descanso geral). */
+  function updateIdle(changes) {
+    const current = load();
+    return save({ ...current, idle: { ...current.idle, ...changes } });
+  }
+
+  return Object.freeze({ load, save, updateRemote, updateUpdates, updateIdle });
 }
 
 module.exports = {

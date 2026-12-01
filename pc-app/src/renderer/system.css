@@ -96,3 +96,27 @@ html:not([data-remote="true"]) .remote-only { display: none !important; }
   .screen-tools { margin-left: 0; flex-wrap: wrap; }
   .screen-card-body { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ---- Tela de descanso (aba Telas e aba Sistema) ------------------------------------- */
+
+.idle-card { display: grid; gap: 14px; }
+#idle-target { margin-top: 18px; }
+.idle-card[data-busy="true"] { opacity: 0.6; pointer-events: none; }
+.idle-card-head h2 { font-size: 16px; }
+.idle-card-head .system-hint { margin-top: 4px; }
+.idle-card-body { display: grid; grid-template-columns: minmax(220px, 360px) minmax(0, 1fr); gap: 20px; align-items: start; }
+.idle-card-body[hidden] { display: none; }
+.idle-controls { display: grid; gap: 12px; align-content: start; }
+.idle-controls .segmented[hidden], .idle-card .btn[hidden] { display: none; }
+.idle-preview {
+  position: relative; aspect-ratio: 16 / 9; display: grid; place-items: center; overflow: hidden;
+  border: 1px solid var(--line); border-radius: var(--r-md); background: #000;
+}
+.idle-preview img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.idle-preview img[data-fit="contain"] { object-fit: contain; }
+.idle-preview img[hidden], .idle-empty[hidden] { display: none; }
+.idle-empty { padding: 16px; font-size: 12px; text-align: center; color: var(--faint); }
+
+@media (max-width: 760px) {
+  .idle-card-body { grid-template-columns: 1fr; }
+}

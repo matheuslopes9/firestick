@@ -26,6 +26,7 @@ function createAppTray({ onShow, onStopCast, onQuit }) {
 
   tray.on('click', onShow);
   tray.on('double-click', onShow);
+  tray.on('balloon-click', onShow);
   refresh();
 
   return Object.freeze({
@@ -42,6 +43,14 @@ function createAppTray({ onShow, onStopCast, onQuit }) {
       tray.displayBalloon({
         title: 'TV Painel continua aberto',
         content: 'Ele está aqui na bandeja. Clique no ícone para abrir de novo.',
+        iconType: 'info',
+      });
+    },
+    /** Versão nova encontrada pela verificação automática. */
+    notifyUpdate(version) {
+      tray.displayBalloon({
+        title: `TV Painel ${version} disponível`,
+        content: 'Abra o app em Sistema → Atualizações e clique em "Atualizar agora".',
         iconType: 'info',
       });
     },

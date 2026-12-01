@@ -6,3 +6,6 @@ body { display: grid; place-items: center; font-family: "Segoe UI", system-ui, s
 .idle span { display: block; margin-top: 12px; font-size: clamp(14px, 1.4vw, 22px); color: #8a96a8; }
 .mirror video { width: 100vw; height: 100vh; object-fit: contain; background: #000; }
 .mirror p { position: fixed; inset: auto 0 24px; text-align: center; color: #8a96a8; }
+.idle[hidden], .idle-image[hidden] { display: none; }
+.idle-image { position: fixed; inset: 0; width: 100vw; height: 100vh; object-fit: cover; background: #000; }
+.idle-image.contain { object-fit: contain; }

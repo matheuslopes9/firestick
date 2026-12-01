@@ -67,6 +67,37 @@
           <span aria-hidden="true">+</span> Nova tela
         </button>
 
+        <article id="idle-target" class="card idle-card" hidden>
+          <header class="idle-card-head">
+            <div>
+              <h2>Tela de descanso <span data-idle="name" class="h1-tv"></span></h2>
+              <p data-idle="status" class="system-hint"></p>
+            </div>
+          </header>
+          <div data-idle="body" class="idle-card-body">
+            <div class="idle-preview" aria-live="polite">
+              <img alt="Prévia da tela de descanso" hidden>
+              <span class="idle-empty"></span>
+            </div>
+            <div class="idle-controls">
+              <div data-idle="mode" class="segmented idle-modes" role="radiogroup" aria-label="Qual imagem mostrar">
+                <button type="button" role="radio" aria-checked="true" data-mode="global">Usar a geral<small>a de Sistema</small></button>
+                <button type="button" role="radio" aria-checked="false" data-mode="custom">Imagem própria<small>só desta TV</small></button>
+                <button type="button" role="radio" aria-checked="false" data-mode="default">Tela padrão<small>sem imagem</small></button>
+              </div>
+              <div data-idle="fit" class="segmented idle-fit" role="radiogroup" aria-label="Encaixe da imagem">
+                <button type="button" role="radio" aria-checked="true" data-fit="cover">Preencher<small>pode cortar bordas</small></button>
+                <button type="button" role="radio" aria-checked="false" data-fit="contain">Imagem inteira<small>pode sobrar faixa</small></button>
+              </div>
+              <div class="system-actions">
+                <button data-idle="pick" class="btn primary" type="button">Escolher imagem…</button>
+                <button data-idle="remove" class="btn ghost" type="button">Remover imagem</button>
+              </div>
+              <input type="file" accept="image/*" hidden>
+            </div>
+          </div>
+        </article>
+
         <div id="save-bar" class="save-bar" data-dirty="false">
           <span class="save-state">
             <span class="save-dot" aria-hidden="true"></span>
@@ -273,6 +304,27 @@
             <p class="system-path">Configurações salvas em <code id="settings-dir">—</code></p>
           </article>
 
+          <article id="idle-global" class="card system-card idle-card">
+            <header class="system-card-head">
+              <h2>Tela de descanso geral</h2>
+            </header>
+            <p class="system-text">A imagem que as TVs e monitores mostram quando não têm nenhuma tela no rodízio. Cada TV pode usar esta, ter a sua própria ou ficar com a tela padrão (aba <b>Telas</b>).</p>
+            <div class="idle-preview" aria-live="polite">
+              <img alt="Prévia da tela de descanso geral" hidden>
+              <span class="idle-empty"></span>
+            </div>
+            <div data-idle="fit" class="segmented idle-fit" role="radiogroup" aria-label="Encaixe da imagem">
+              <button type="button" role="radio" aria-checked="true" data-fit="cover">Preencher<small>pode cortar bordas</small></button>
+              <button type="button" role="radio" aria-checked="false" data-fit="contain">Imagem inteira<small>pode sobrar faixa</small></button>
+            </div>
+            <div class="system-actions">
+              <button data-idle="pick" class="btn primary" type="button">Escolher imagem…</button>
+              <button data-idle="remove" class="btn ghost" type="button">Remover imagem</button>
+            </div>
+            <input type="file" accept="image/*" hidden>
+            <p class="system-hint">Qualquer imagem (JPG, PNG, WebP…). Ela é reduzida para Full HD (1920×1080) antes de ir para as TVs.</p>
+          </article>
+
           <article class="card system-card">
             <header class="system-card-head">
               <h2>Atualizações</h2>
@@ -282,6 +334,7 @@
             <p id="update-status" class="system-text" hidden></p>
             <progress id="update-progress" class="update-progress" max="100" value="0" hidden></progress>
             <pre id="update-notes" class="update-notes" hidden></pre>
+            <p id="update-download-line" class="system-hint" hidden>Instalador para outro PC: <code id="update-download-url" class="mono"></code></p>
             <p id="update-warn" class="system-warn" hidden></p>
             <div class="system-actions">
               <button id="update-check" class="btn ghost" type="button">Procurar atualização</button>
@@ -297,7 +350,7 @@
                 <button id="update-token-clear" class="btn ghost sm" type="button">Remover</button>
               </div>
             </form>
-            <p class="system-hint">Ao atualizar, o app baixa a versão nova, fecha, instala e abre de novo sozinho (cerca de 1 minuto). As TVs, telas e senha continuam iguais. Pela página web, ela volta a pedir a senha quando o app reabrir.</p>
+            <p class="system-hint">O app procura versão nova sozinho ao abrir e a cada 6 horas, e avisa na bandeja. Ao atualizar, ele baixa a versão nova, fecha, instala e abre de novo sozinho (cerca de 1 minuto). As TVs, telas e senha continuam iguais. Pela página web, ela volta a pedir a senha quando o app reabrir.</p>
           </article>
         </div>
       </section>
@@ -435,6 +488,7 @@
   <script src="tvs.js"></script>
   <script src="fit.js"></script>
   <script src="system.js"></script>
+  <script src="idle.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

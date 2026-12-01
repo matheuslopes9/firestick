@@ -49,6 +49,12 @@ final class ApiRouter {
 
         /** Aplica e salva o ajuste; {@code showGuide} mostra a moldura de referência na TV. */
         void applyDisplayFit(DisplayFit fit, boolean showGuide) throws Exception;
+
+        /**
+         * Tela de descanso (mostrada quando não há telas): JPEG em base64 já validado no
+         * formato, ou {@code id} e {@code base64} nulos para voltar à tela padrão.
+         */
+        void applyIdle(String id, String fit, String base64) throws Exception;
     }
 
     interface Clock {
@@ -69,6 +75,11 @@ final class ApiRouter {
     static final long LOCKOUT_WINDOW_MS = 60_000L;
     static final int MAX_SDP_LENGTH = 100_000;
     static final int MAX_STEP = 20;
+    /** JPEG de até 3 MB em base64 (o app do PC envia ~0,5 MB, reduzido para 1920×1080). */
+    static final int MAX_IDLE_BASE64 = 4 * 1024 * 1024;
+    static final String IDLE_COVER = "cover";
+    static final String IDLE_CONTAIN = "contain";
+    private static final java.util.regex.Pattern IDLE_ID = java.util.regex.Pattern.compile("[a-f0-9]{32}");
     private static final int MAX_TRACKED_CLIENTS = 256;
 
     private static final String TAG = "ApiRouter";
@@ -116,6 +127,7 @@ final class ApiRouter {
         routes.put("/api/cast/offer", POST);
         routes.put("/api/cast/stop", POST);
         routes.put("/api/display", POST);
+        routes.put("/api/idle", POST);
         return Collections.unmodifiableMap(routes);
     }
 
@@ -216,8 +228,56 @@ final class ApiRouter {
                 handler.applyDisplayFit(fit, !(guide instanceof Boolean) || (Boolean) guide);
                 return fit.toJson();
             }
+            case "/api/idle": {
+                JSONObject json = parse(body);
+                String id = optionalString(json, "id");
+                String data = optionalString(json, "data");
+                String fit = json.optString("fit", IDLE_COVER);
+                validateIdle(id, fit, data);
+                handler.applyIdle(id, fit, data);
+                return new JSONObject().put("id", id == null ? JSONObject.NULL : id).put("fit", fit);
+            }
             default:
                 throw new IllegalStateException("Rota sem implementação: " + path);
+        }
+    }
+
+    /** null/ausente vira null; outro tipo que não texto é erro. */
+    private static String optionalString(JSONObject json, String key) {
+        Object raw = json.opt(key);
+        if (raw == null || raw == JSONObject.NULL) {
+            return null;
+        }
+        if (!(raw instanceof String)) {
+            throw new IllegalArgumentException("Campo '" + key + "' deve ser texto.");
+        }
+        return (String) raw;
+    }
+
+    /** id e imagem andam juntos; a imagem só pode ter caracteres de base64 (vai para um data: URL). */
+    static void validateIdle(String id, String fit, String data) {
+        if (!IDLE_COVER.equals(fit) && !IDLE_CONTAIN.equals(fit)) {
+            throw new IllegalArgumentException("Encaixe da imagem inválido (use cover ou contain).");
+        }
+        if ((id == null) != (data == null)) {
+            throw new IllegalArgumentException("Envie o id junto com a imagem (ou os dois nulos para remover).");
+        }
+        if (id == null) {
+            return;
+        }
+        if (!IDLE_ID.matcher(id).matches()) {
+            throw new IllegalArgumentException("Identificador da imagem inválido.");
+        }
+        if (data.isEmpty() || data.length() > MAX_IDLE_BASE64) {
+            throw new IllegalArgumentException("Imagem vazia ou grande demais.");
+        }
+        for (int i = 0; i < data.length(); i++) {
+            char c = data.charAt(i);
+            boolean ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')
+                    || c == '+' || c == '/' || c == '=';
+            if (!ok) {
+                throw new IllegalArgumentException("Imagem em base64 inválida.");
+            }
         }
     }
 

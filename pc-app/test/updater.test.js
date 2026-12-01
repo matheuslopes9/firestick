@@ -8,7 +8,8 @@ const {
 } = require('../src/updater');
 
 const TOKEN = 'github_pat_11ABCDEFG0123456789_abcdefghijklmnop';
-const FEED = Object.freeze({ owner: 'empresa', repo: 'tv-painel' });
+const FEED = Object.freeze({ owner: 'empresa', repo: 'tv-painel', private: true });
+const PUBLIC_FEED = Object.freeze({ owner: 'empresa', repo: 'tv-painel-releases', private: false });
 const silent = { warn() {} };
 
 /** Imita o autoUpdater do electron-updater: só o que o updater.js usa. */
@@ -62,8 +63,9 @@ const flush = () => new Promise((resolve) => setImmediate(resolve));
 
 test('parseFeedConfig reads owner/repo from app-update.yml and ignores other providers', () => {
   const yml = 'owner: empresa\nrepo: tv-painel\nprovider: github\nprivate: true\nupdaterCacheDirName: tv-painel-controle-updater\n';
-  assert.deepEqual(parseFeedConfig(yml), { owner: 'empresa', repo: 'tv-painel' });
-  assert.deepEqual(parseFeedConfig("owner: 'empresa'\r\nrepo: \"tv-painel\"\r\nprovider: github"), FEED);
+  assert.deepEqual(parseFeedConfig(yml), { owner: 'empresa', repo: 'tv-painel', private: true });
+  assert.deepEqual(parseFeedConfig("owner: 'empresa'\r\nrepo: \"tv-painel\"\r\nprovider: github"),
+    { owner: 'empresa', repo: 'tv-painel', private: false });
   assert.equal(parseFeedConfig('provider: generic\nurl: http://x'), null);
   assert.equal(parseFeedConfig('provider: github\nowner: ../evil\nrepo: x'), null);
   assert.equal(parseFeedConfig(''), null);
@@ -220,4 +222,47 @@ test('releaseNotesText strips HTML, joins lists and caps the size', () => {
 test('friendlyError covers missing releases and falls back to the raw message', () => {
   assert.match(friendlyError({ code: 'ERR_UPDATER_LATEST_VERSION_NOT_FOUND', message: '' }, FEED), /Nenhuma versão publicada em empresa\/tv-painel/);
   assert.match(friendlyError(new Error('algo estranho'), FEED), /Falha na atualização: algo estranho/);
+});
+
+test('public releases repo: no token needed and the feed goes without one', async () => {
+  const { subject, updater } = setup({ feed: PUBLIC_FEED, token: null });
+  const before = subject.info();
+  assert.equal(before.needsToken, false);
+  assert.equal(before.releasesUrl, 'https://github.com/empresa/tv-painel-releases/releases/latest');
+
+  const info = await subject.check();
+
+  assert.equal(info.status, STATUS.AVAILABLE);
+  assert.deepEqual(updater.feeds.at(-1), { provider: 'github', owner: 'empresa', repo: 'tv-painel-releases' });
+});
+
+test('private repo keeps asking for the token and hides the public download link', async () => {
+  const { subject } = setup({ token: null });
+  assert.equal(subject.info().needsToken, true);
+  assert.equal(subject.info().releasesUrl, null);
+  await assert.rejects(subject.check(), /token/);
+});
+
+test('autoCheck only looks for updates when it can and never installs', async () => {
+  const { subject, updater } = setup({ feed: PUBLIC_FEED, token: null });
+
+  const found = await subject.autoCheck();
+  assert.equal(found.status, STATUS.AVAILABLE);
+  assert.equal(updater.feeds.length, 1);
+
+  // Já achou: não consulta de novo nem baixa.
+  await subject.autoCheck();
+  assert.equal(updater.feeds.length, 1);
+  assert.equal(updater.installs.length, 0);
+
+  const offline = setup({ feed: null });
+  assert.equal((await offline.subject.autoCheck()).available, false);
+  const noToken = setup({ token: null });
+  assert.equal((await noToken.subject.autoCheck()).status, STATUS.IDLE);
+  assert.equal(noToken.updater.feeds.length, 0);
+});
+
+test('friendlyError talks about the public repo when there is no token', () => {
+  assert.match(friendlyError(new Error('HttpError: 404 Not Found'), PUBLIC_FEED), /Nenhuma versão publicada em empresa\/tv-painel-releases ainda/);
+  assert.match(friendlyError(new Error('403 Forbidden'), PUBLIC_FEED), /público/);
 });

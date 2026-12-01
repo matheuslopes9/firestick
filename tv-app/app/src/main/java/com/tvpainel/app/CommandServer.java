@@ -11,6 +11,9 @@ final class CommandServer extends NanoHTTPD {
 
     static final int PORT = 8765;
     private static final int MAX_BODY_BYTES = 256 * 1024;
+    /** A imagem da tela de descanso vem em base64 (até 4 MB) dentro do JSON. */
+    private static final int MAX_IDLE_BODY_BYTES = ApiRouter.MAX_IDLE_BASE64 + 4 * 1024;
+    private static final String IDLE_PATH = "/api/idle";
     private static final String JSON_MIME = "application/json; charset=utf-8";
 
     private final ApiRouter router;
@@ -51,7 +54,8 @@ final class CommandServer extends NanoHTTPD {
             return "";
         }
         long length = Long.parseLong(header.trim());
-        if (length < 0 || length > MAX_BODY_BYTES) {
+        long limit = IDLE_PATH.equals(session.getUri()) ? MAX_IDLE_BODY_BYTES : MAX_BODY_BYTES;
+        if (length < 0 || length > limit) {
             throw new BodyTooLargeException();
         }
         byte[] buffer = new byte[(int) length];

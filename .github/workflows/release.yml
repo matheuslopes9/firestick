@@ -1,0 +1,125 @@
+# Publica uma versão nova quando uma tag vX.Y.Z chega ao GitHub (scripts\release-pc.ps1 cria e envia a tag).
+#
+# A release fica neste mesmo repositório (público): o app do PC se atualiza por ela sem token e
+# qualquer um baixa o .exe. Publica com o token automático do Actions (GITHUB_TOKEN): nada a configurar.
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag já enviada para gerar de novo (ex.: v1.1.0)'
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  # Mesmo owner/repo de build.publish no pc-app/package.json.
+  RELEASES_REPO: ${{ github.repository }}
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+
+jobs:
+  tv-app:
+    name: App da Fire TV (testes + APK)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # Mesma versão do scripts\setup-toolchain.ps1. O Android SDK já vem no runner (ANDROID_HOME).
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Testes e APK
+        run: gradle -p tv-app testDebugUnitTest assembleDebug --console=plain
+
+      - name: Renomeia o APK
+        run: cp tv-app/app/build/outputs/apk/debug/app-debug.apk TV-Painel-FireTV.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tv-apk
+          path: TV-Painel-FireTV.apk
+          if-no-files-found: error
+
+  pc-app:
+    name: App do PC (testes + instalador + release)
+    needs: tv-app
+    runs-on: windows-latest
+    permissions:
+      contents: write # criar a release e enviar os arquivos
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: pc-app
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+          fetch-depth: 0 # para ler a mensagem da tag (as novidades)
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: pc-app/package-lock.json
+
+      - name: Instala dependências
+        run: npm ci
+
+      - name: Confere a versão da tag
+        run: |
+          $version = $env:TAG.TrimStart('v')
+          $current = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($current -ne $version) {
+            Write-Error "A tag $env:TAG não bate com a versão do pc-app/package.json ($current). Use scripts\release-pc.ps1."
+            exit 1
+          }
+
+      - name: Testes
+        run: npm test
+
+      - name: Novidades (mensagem da tag)
+        run: |
+          git fetch --force origin "refs/tags/$($env:TAG):refs/tags/$($env:TAG)"
+          $notes = (git tag -l --format='%(contents)' $env:TAG) -join "`n"
+          if (-not $notes.Trim()) { $notes = "Versão $($env:TAG.TrimStart('v'))" }
+          [IO.File]::WriteAllText("$env:RUNNER_TEMP\notes.md", $notes, (New-Object Text.UTF8Encoding $false))
+
+      - name: Gera e publica o instalador e o portátil
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          npx electron-builder --win nsis portable --publish always "--config.releaseInfo.releaseNotesFile=$env:RUNNER_TEMP\notes.md"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: tv-apk
+          path: ${{ runner.temp }}
+
+      - name: Anexa o APK da Fire TV à release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload $env:TAG "$env:RUNNER_TEMP\TV-Painel-FireTV.apk" --repo $env:RELEASES_REPO --clobber
+
+      - name: Links
+        run: |
+          $base = "https://github.com/$env:RELEASES_REPO/releases"
+          "### Publicado $env:TAG" >> $env:GITHUB_STEP_SUMMARY
+          "- Instalador: $base/latest/download/TV-Painel-Controle-Setup.exe" >> $env:GITHUB_STEP_SUMMARY
+          "- Portátil: $base/latest/download/TV-Painel-Controle.exe" >> $env:GITHUB_STEP_SUMMARY
+          "- Fire TV: $base/latest/download/TV-Painel-FireTV.apk" >> $env:GITHUB_STEP_SUMMARY

@@ -16,6 +16,8 @@ final class ConfigStore {
     private static final String KEY_CONFIG = "config";
     private static final String KEY_TOKEN = "token";
     private static final String KEY_FIT = "display_fit";
+    private static final String KEY_IDLE_ID = "idle_id";
+    private static final String KEY_IDLE_FIT = "idle_fit";
     private static final String TAG = "ConfigStore";
 
     /** Sem caracteres ambíguos (0/O, 1/I/L) para facilitar digitar o que aparece na TV. */
@@ -60,6 +62,19 @@ final class ConfigStore {
 
     void saveFit(DisplayFit fit) {
         prefs.edit().putString(KEY_FIT, fit.toJson().toString()).apply();
+    }
+
+    /** Id da imagem de descanso salva (o arquivo fica em getFilesDir()); null = tela padrão. */
+    String loadIdleId() {
+        return prefs.getString(KEY_IDLE_ID, null);
+    }
+
+    String loadIdleFit() {
+        return prefs.getString(KEY_IDLE_FIT, ApiRouter.IDLE_COVER);
+    }
+
+    void saveIdle(String id, String fit) {
+        prefs.edit().putString(KEY_IDLE_ID, id).putString(KEY_IDLE_FIT, fit).apply();
     }
 
     String getOrCreateToken() {
