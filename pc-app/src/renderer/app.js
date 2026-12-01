@@ -55,6 +55,8 @@
   // ---- Abas -------------------------------------------------------------------------
 
   function selectTab(name) {
+    // A aba Sistema é do PC controlador, não de uma TV: esconde a faixa "Controlando" e "Agora na TV".
+    document.body.dataset.tab = name;
     for (const tab of el.tabs) {
       const active = tab.dataset.tab === name;
       tab.setAttribute('aria-selected', String(active));

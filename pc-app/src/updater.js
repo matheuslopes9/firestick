@@ -20,6 +20,8 @@ const RESTART_DELAY_MS = 1500;
 /** Se o app ainda está vivo depois disso, o instalador não rodou (antivírus, arquivo travado…). */
 const INSTALL_WATCHDOG_MS = 90_000;
 const MAX_NOTES_LENGTH = 2000;
+/** Mesmo nome de nsis.artifactName no package.json: o link "latest" sempre baixa a última versão. */
+const INSTALLER_NAME = 'TV-Painel-Controle-Setup.exe';
 
 const STATUS = Object.freeze({
   IDLE: 'idle',
@@ -146,6 +148,9 @@ function createUpdater({ updater, feed, currentVersion, tokenStore, logger = con
       version: currentVersion,
       repo: feed ? `${feed.owner}/${feed.repo}` : null,
       releasesUrl: feed && !needsToken ? `https://github.com/${feed.owner}/${feed.repo}/releases/latest` : null,
+      installerUrl: feed && !needsToken
+        ? `https://github.com/${feed.owner}/${feed.repo}/releases/latest/download/${INSTALLER_NAME}`
+        : null,
       needsToken,
       hasToken,
       ...state,

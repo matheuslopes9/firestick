@@ -43,8 +43,8 @@
       token: $('update-token'),
       tokenTag: $('update-token-tag'),
       tokenClear: $('update-token-clear'),
-      downloadLine: $('update-download-line'),
-      downloadUrl: $('update-download-url'),
+      download: $('update-download'),
+      downloadList: $('update-download-list'),
     };
     const UPDATE_POLL_MS = 1000;
     const RESTART_POLL_MS = 3000;
@@ -136,8 +136,11 @@
       el.updateRepo.textContent = updates.repo ?? '';
       // Repositório de versões público: nenhum token. O formulário só aparece se for privado.
       el.tokenForm.hidden = !updates.needsToken;
-      el.downloadLine.hidden = !updates.releasesUrl;
-      el.downloadUrl.textContent = updates.releasesUrl ?? '';
+      el.download.hidden = !updates.installerUrl;
+      if (updates.installerUrl && el.downloadList.dataset.url !== updates.installerUrl) {
+        el.downloadList.dataset.url = updates.installerUrl;
+        el.downloadList.replaceChildren(urlItem(updates.installerUrl));
+      }
       el.tokenTag.textContent = updates.hasToken ? 'cadastrado' : 'não cadastrado';
       el.tokenClear.hidden = !updates.hasToken;
       el.token.placeholder = updates.hasToken ? 'cole outro para trocar' : 'github_pat_…';

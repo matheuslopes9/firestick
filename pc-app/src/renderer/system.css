@@ -120,3 +120,23 @@ html:not([data-remote="true"]) .remote-only { display: none !important; }
 @media (max-width: 760px) {
   .idle-card-body { grid-template-columns: 1fr; }
 }
+
+/* ---- Aba Sistema: é do PC controlador, não de uma TV ------------------------------ */
+
+body[data-tab="system"] .tvbar,
+body[data-tab="system"] .monitor,
+body[data-tab="system"] .tv-pill { display: none; }
+body[data-tab="system"] .shell { grid-template-columns: minmax(0, 1fr); }
+/* Colunas em vez de grade: cada card encaixa logo abaixo do anterior, sem buracos. */
+body[data-tab="system"] .system-grid { display: block; max-width: none; columns: 3 360px; column-gap: 18px; }
+body[data-tab="system"] .system-grid > .system-card { break-inside: avoid; margin-bottom: 18px; }
+body[data-tab="system"] .system-grid > .system-card:not(.remote-only) { display: grid; }
+
+/* Conteúdo longo (links, caminhos) quebra linha em vez de empurrar o card para fora. */
+.system-card { min-width: 0; }
+.system-card code { overflow-wrap: anywhere; }
+.system-card-head h2 { min-width: 0; }
+.system-card-head .badge { flex-shrink: 0; }
+.update-download { display: grid; gap: 8px; padding-top: 14px; border-top: 1px solid var(--line); }
+.update-download[hidden] { display: none; }
+.update-download .url-item code { font-size: 12px; }

@@ -334,7 +334,6 @@
             <p id="update-status" class="system-text" hidden></p>
             <progress id="update-progress" class="update-progress" max="100" value="0" hidden></progress>
             <pre id="update-notes" class="update-notes" hidden></pre>
-            <p id="update-download-line" class="system-hint" hidden>Instalador para outro PC: <code id="update-download-url" class="mono"></code></p>
             <p id="update-warn" class="system-warn" hidden></p>
             <div class="system-actions">
               <button id="update-check" class="btn ghost" type="button">Procurar atualização</button>
@@ -351,6 +350,11 @@
               </div>
             </form>
             <p class="system-hint">O app procura versão nova sozinho ao abrir e a cada 6 horas, e avisa na bandeja. Ao atualizar, ele baixa a versão nova, fecha, instala e abre de novo sozinho (cerca de 1 minuto). As TVs, telas e senha continuam iguais. Pela página web, ela volta a pedir a senha quando o app reabrir.</p>
+            <div id="update-download" class="update-download" hidden>
+              <h3 class="system-subtitle">Instalar em outro PC</h3>
+              <ul id="update-download-list" class="url-list"></ul>
+              <p class="system-hint">Link do instalador da última versão. Abra no navegador do outro PC; se o Windows mostrar “O Windows protegeu o computador”, clique em <b>Mais informações → Executar assim mesmo</b>.</p>
+            </div>
           </article>
         </div>
       </section>

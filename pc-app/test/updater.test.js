@@ -229,6 +229,8 @@ test('public releases repo: no token needed and the feed goes without one', asyn
   const before = subject.info();
   assert.equal(before.needsToken, false);
   assert.equal(before.releasesUrl, 'https://github.com/empresa/tv-painel-releases/releases/latest');
+  assert.equal(before.installerUrl,
+    'https://github.com/empresa/tv-painel-releases/releases/latest/download/TV-Painel-Controle-Setup.exe');
 
   const info = await subject.check();
 
@@ -240,6 +242,7 @@ test('private repo keeps asking for the token and hides the public download link
   const { subject } = setup({ token: null });
   assert.equal(subject.info().needsToken, true);
   assert.equal(subject.info().releasesUrl, null);
+  assert.equal(subject.info().installerUrl, null);
   await assert.rejects(subject.check(), /token/);
 });
 
