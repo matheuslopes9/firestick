@@ -259,14 +259,16 @@
     editor.setLive(-1);
   }
 
-  /** TV pelo navegador sem transmissão: mostra a tela de descanso. */
-  function renderWebIdle() {
+  /** TV pelo navegador sem transmissão: o site avulso aberto ou a tela de descanso. */
+  function renderWebIdle(status) {
+    const url = status.mode === 'url' ? status.urls?.[0] : null;
     el.tv.dataset.state = 'online';
-    fillDiagram(el.tvScreen, 'full', [h('span', { class: 'tv-message' }, 'DESCANSO')]);
-    setBadge('ok', 'NO AR');
-    el.title.textContent = 'Tela de descanso';
-    el.sub.textContent = 'TV pelo navegador · transmita pela aba Transmitir';
-    el.resume.hidden = true;
+    fillDiagram(el.tvScreen, 'full', [url ? paneLabel(0, url) : h('span', { class: 'tv-message' }, 'DESCANSO')]);
+    setBadge('ok', url ? 'AVULSA' : 'NO AR');
+    el.title.textContent = url ? 'Site aberto na TV' : 'Tela de descanso';
+    el.sub.textContent = url ? hostLabel(url) : 'TV pelo navegador · abra um link abaixo ou transmita';
+    el.resume.hidden = !url;
+    el.resume.textContent = 'Voltar ao descanso';
     el.stopCast.hidden = true;
     setTransport({ enabled: false, paused: false, canStep: false });
     setPill('online', `${activeTv()?.name} · conectada`);
@@ -275,9 +277,10 @@
 
   function renderPanels(status) {
     if (status.kind === 'web') {
-      renderWebIdle();
+      renderWebIdle(status);
       return;
     }
+    el.resume.textContent = 'Voltar ao rodízio';
     const layout = status.layout ?? 'full';
     const urls = status.urls ?? [];
     el.tv.dataset.state = 'online';
@@ -387,7 +390,8 @@
         openRemote([...el.tvScreen.children].indexOf(pane));
       }
     });
-    el.resume.addEventListener('click', () => tvAction(() => window.tv.resume(), 'De volta ao rodízio.'));
+    el.resume.addEventListener('click', () => tvAction(() => window.tv.resume(),
+      activeTv()?.kind === 'web' ? 'De volta à tela de descanso.' : 'De volta ao rodízio.'));
     el.stopCast.addEventListener('click', stopCast);
     // "Parar transmissão" no menu da bandeja.
     window.tv.onStopCastRequest(stopCast);
@@ -395,7 +399,9 @@
 
     el.quickForm.addEventListener('submit', (event) => {
       event.preventDefault();
-      tvAction(() => window.tv.show(el.quickUrl.value), 'Mostrando na TV. Use “Voltar ao rodízio” depois.');
+      tvAction(() => window.tv.show(el.quickUrl.value), activeTv()?.kind === 'web'
+        ? 'Abrindo na TV. Use “Voltar ao descanso” depois.'
+        : 'Mostrando na TV. Use “Voltar ao rodízio” depois.');
     });
   }
 

@@ -17,6 +17,8 @@
       remoteBadge: $('remote-badge'),
       remoteLead: $('remote-lead'),
       urls: $('remote-urls'),
+      secureLead: $('remote-secure-lead'),
+      secureUrls: $('remote-secure-urls'),
       remoteError: $('remote-error'),
       remoteEnabled: $('remote-enabled'),
       portForm: $('remote-port-form'),
@@ -90,6 +92,10 @@
       el.remoteLead.hidden = !remote.running;
       el.urls.replaceChildren(...remote.urls.map(urlItem));
       el.urls.hidden = remote.urls.length === 0;
+      const secureUrls = remote.secureUrls ?? [];
+      el.secureUrls.replaceChildren(...secureUrls.map(urlItem));
+      el.secureUrls.hidden = secureUrls.length === 0;
+      el.secureLead.hidden = secureUrls.length === 0;
       setWarning(el.remoteError, remote.error ?? (!remote.enabled ? 'A página pela rede está desligada.' : null));
       el.remoteEnabled.checked = remote.enabled;
       if (document.activeElement !== el.port) {

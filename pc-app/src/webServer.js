@@ -12,7 +12,14 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const http = require('node:http');
+const https = require('node:https');
+const net = require('node:net');
 const path = require('node:path');
+
+/** Primeiro byte de um handshake TLS: a mesma porta atende http:// e https://. */
+const TLS_HANDSHAKE = 0x16;
+/** Conexão aberta que não manda nada (nem HTTP nem TLS) é derrubada. */
+const FIRST_BYTE_TIMEOUT_MS = 15000;
 
 const SESSION_COOKIE = 'tvp_session';
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
@@ -430,19 +437,51 @@ function createWebServer({
     });
   }
 
+  /**
+   * Uma porta, dois protocolos: olha o primeiro byte e entrega a conexão ao servidor
+   * HTTP ou ao HTTPS (o HTTPS existe para o navegador liberar a captura de tela).
+   */
+  function createFront(plain, secure) {
+    const sockets = new Set();
+    const front = net.createServer((socket) => {
+      sockets.add(socket);
+      socket.once('close', () => sockets.delete(socket));
+      socket.on('error', () => {}); // conexão que caiu no meio: nada a fazer
+      socket.setTimeout(FIRST_BYTE_TIMEOUT_MS, () => socket.destroy());
+      socket.once('data', (first) => {
+        socket.setTimeout(0);
+        socket.pause();
+        socket.unshift(first);
+        const target = secure && first[0] === TLS_HANDSHAKE ? secure : plain;
+        target.emit('connection', socket);
+        process.nextTick(() => socket.resume());
+      });
+    });
+    front.dropAll = () => sockets.forEach((socket) => socket.destroy());
+    return front;
+  }
+
   return Object.freeze({
-    /** Começa a escutar; rejeita se a porta estiver ocupada. */
-    listen(port, host = '0.0.0.0') {
+    /**
+     * Começa a escutar; rejeita se a porta estiver ocupada.
+     * @param {{ key: string, cert: string } | null} [tls] com certificado, também atende https:// na mesma porta
+     */
+    listen(port, host = '0.0.0.0', tls = null) {
       return new Promise((resolve, reject) => {
-        const next = http.createServer(onRequest);
-        next.headersTimeout = 15000;
-        next.requestTimeout = 30000;
-        next.once('error', reject);
-        next.listen(port, host, () => {
-          next.off('error', reject);
-          next.on('error', (err) => logger.error('Servidor da página de configuração:', err));
-          server = next;
-          resolve(next.address().port);
+        const plain = http.createServer(onRequest);
+        const secure = tls ? https.createServer({ key: tls.key, cert: tls.cert }, onRequest) : null;
+        for (const item of [plain, secure].filter(Boolean)) {
+          item.headersTimeout = 15000;
+          item.requestTimeout = 30000;
+          item.on('tlsClientError', () => {}); // navegador recusando o certificado (antes do "continuar")
+        }
+        const front = createFront(plain, secure);
+        front.once('error', reject);
+        front.listen(port, host, () => {
+          front.off('error', reject);
+          front.on('error', (err) => logger.error('Servidor da página de configuração:', err));
+          server = { front, plain, secure };
+          resolve(front.address().port);
         });
       });
     },
@@ -454,8 +493,10 @@ function createWebServer({
         return Promise.resolve();
       }
       return new Promise((resolve) => {
-        current.close(() => resolve());
-        current.closeAllConnections?.();
+        current.front.close(() => resolve());
+        current.front.dropAll();
+        current.plain.closeAllConnections?.();
+        current.secure?.closeAllConnections?.();
       });
     },
     isListening: () => server !== null,

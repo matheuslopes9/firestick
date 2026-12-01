@@ -101,7 +101,8 @@ Como funciona:
 - O PC serve a página da TV num servidor próprio (porta **8790**, separada da página de configuração). Não tem senha: só entra a TV cujo código você digitar no PC. O código vale 10 minutos.
 - A TV guarda um token no navegador e volta sozinha depois de desligar ou recarregar (desde que o navegador não apague os dados do site). Se apagar, aparece um código novo: em **TVs → Editar**, digite o código novo para parear de novo.
 - Na TV, **OK** no controle põe em tela cheia (e liga o som, se o navegador tiver bloqueado o som automático).
-- Ela mostra a tela de descanso (geral ou própria, aba **Telas**) e a transmissão. O **rodízio de sites** precisa do app da Fire TV ou de um monitor do PC: muitos sites não deixam aparecer dentro de outra página.
+- Ela mostra a tela de descanso (geral ou própria, aba **Telas**), a transmissão e um **site avulso**: *Mostrar uma URL agora* no painel **Agora na TV**, e *Voltar ao descanso* para fechar. O site abre dentro da página da TV, então os que bloqueiam isso (Google, Microsoft 365, bancos…) não aparecem. O PC confere antes e avisa: nesse caso, abra o site no seu computador e transmita a tela.
+- O **rodízio de sites** precisa do app da Fire TV ou de um monitor do PC.
 - O navegador da TV precisa ter **WebRTC**. Em geral, Samsung (Tizen) e LG (webOS) de 2019 em diante. Sem WebRTC, a tela de código avisa: a tela de descanso funciona, mas a transmissão não.
 - Fechar o navegador ou desligar a TV deixa ela *offline* no PC em cerca de 40 s.
 
@@ -125,7 +126,7 @@ Como funciona:
 - Trocar a senha derruba as sessões abertas. A sessão dura 12 h sem uso e cai quando o app reinicia.
 - Depois de 5 senhas erradas, o acesso daquele computador espera de 1 a 15 minutos.
 - Ligar ou desligar a página e trocar a porta só pode ser feito no próprio PC controlador. Pela rede, trocar a senha pede a senha atual.
-- Pela página web não dá para *transmitir a tela do seu computador* para a Fire TV. Para isso, use o app.
+- **Transmitir a tela do seu computador** (reuniões): abra a página pelo endereço **https://** (mesma porta 8780, listado em **Sistema**), aba **Transmitir** → *Transmitir*. O navegador pergunta se envia a tela inteira, uma janela ou uma aba, e manda direto para a TV selecionada (Fire TV ou TV pelo navegador). O navegador só libera a captura de tela em conexão segura, por isso o https. O certificado é próprio do PC controlador: na primeira vez aparece "Sua conexão não é particular" → **Avançado → Continuar para o site**, e você entra com a senha de novo. O certificado fica em `%APPDATA%\tv-painel-controle\https\` e é refeito se o IP do PC mudar.
 
 > **Segurança:** a página usa HTTP sem criptografia, só dentro da rede da empresa. Use uma senha própria, e não a do Windows, e nunca exponha a porta 8780 à internet.
 

@@ -9,7 +9,7 @@ const {
   DISPLAY_FIT, LAYOUTS, LIMITS, createStore, isAppTarget, isMonitorTarget, isWebTarget, newTvId,
   validateDisplayFit, validatePanels, validateTv, validateUrl,
 } = require('./config');
-const { createWebTvHub } = require('./webTv');
+const { createWebTvHub, frameBlockReason } = require('./webTv');
 const { createWebTvServer, createWebTvService } = require('./webTvServer');
 const { createTvClient } = require('./tvClient');
 const { createAppTray } = require('./tray');
@@ -18,6 +18,7 @@ const { createPanelRunner } = require('./panelRunner');
 const { createMonitorSurface } = require('./monitorSurface');
 const { createSystemStore } = require('./systemSettings');
 const { createRemoteAccess } = require('./remoteAccess');
+const { loadOrCreateCert } = require('./selfCert');
 const { getAutostart, setAutostart, startsInTray } = require('./startup');
 const { createUpdater, parseFeedConfig } = require('./updater');
 const {
@@ -58,6 +59,8 @@ let win = null;
 let tray = null;
 let pendingCapture = null;
 let castTvId = null;
+/** Quem transmite: 'local' (janela do app) ou o id da sessão da página web (tela do computador de quem usa). */
+let castOwner = null;
 let quitting = false;
 
 // ---- TVs cadastradas ---------------------------------------------------------------
@@ -98,10 +101,31 @@ function activeTv(ctx, state = loadState()) {
   return tv;
 }
 
-/** TV pelo navegador: só descanso e transmissão (sites com rodízio precisam do app ou de um monitor). */
+const FRAME_CHECK_TIMEOUT_MS = 5000;
+
+/**
+ * Confere se o site deixa abrir dentro de outra página (a TV pelo navegador usa iframe).
+ * Se o PC não alcançar o site (intranet só da TV, certificado interno), deixa tentar.
+ */
+async function assertFrameable(url) {
+  let reason = null;
+  try {
+    const res = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(FRAME_CHECK_TIMEOUT_MS) });
+    reason = frameBlockReason((name) => res.headers.get(name));
+    res.body?.cancel().catch(() => {});
+  } catch {
+    return;
+  }
+  if (reason) {
+    throw new Error(`Esse site não deixa abrir dentro de outra página (${reason}), então não aparece na TV pelo navegador. `
+      + 'Abra o site aqui no computador e use a aba Transmitir.');
+  }
+}
+
+/** TV pelo navegador: descanso, transmissão e um site avulso (o rodízio precisa do app ou de um monitor). */
 function webTvClient(tv) {
   const unsupported = async () => {
-    throw new Error(`“${tv.name}” é uma TV pelo navegador: ela mostra a tela de descanso e a transmissão. `
+    throw new Error(`“${tv.name}” é uma TV pelo navegador: ela mostra a tela de descanso, um site avulso e a transmissão. `
       + 'Para o rodízio de sites, use o app na Fire TV ou um monitor do PC.');
   };
   return Object.freeze({
@@ -109,9 +133,12 @@ function webTvClient(tv) {
     castOffer: (sdp) => webTvHub.offer(tv, sdp),
     castStop: async () => webTvHub.castStop(tv),
     setPanels: unsupported,
-    show: unsupported,
-    resume: unsupported,
-    reload: unsupported,
+    show: async (url) => {
+      await assertFrameable(url);
+      return webTvHub.showUrl(tv, url);
+    },
+    resume: async () => webTvHub.home(tv),
+    reload: async () => webTvHub.reloadUrl(tv),
     step: unsupported,
     pause: unsupported,
     showScreen: unsupported,
@@ -284,8 +311,9 @@ async function statusAll() {
 
 // ---- Transmissão -------------------------------------------------------------------
 
-function setCastTarget(id) {
+function setCastTarget(id, owner = null) {
   castTvId = id;
+  castOwner = id === null ? null : owner;
   tray?.setCasting(id !== null);
 }
 
@@ -298,7 +326,7 @@ async function castOffer(ctx, sdp) {
     throw new Error('Monitor do PC não recebe vídeo pela rede: ele espelha direto.');
   }
   const answer = await clientFor(tv).castOffer(sdp);
-  setCastTarget(tv.id);
+  setCastTarget(tv.id, ctx.remote ? ctx.session.id : 'local');
   return answer;
 }
 
@@ -306,8 +334,8 @@ async function castOffer(ctx, sdp) {
 async function castStop(ctx) {
   const state = loadState();
   const tv = state.tvs.find((item) => item.id === castTvId) ?? activeTv(ctx, state);
-  if (ctx.remote && castTvId === tv.id && !isMonitorTarget(tv) && win) {
-    // Quem transmite para a Fire TV é a janela do app: ela encerra o vídeo e avisa a TV.
+  if (ctx.remote && castOwner === 'local' && castTvId === tv.id && !isMonitorTarget(tv) && win) {
+    // Quem transmite é a janela do app: ela encerra o vídeo e avisa a TV.
     win.webContents.send('cast:stop-request');
     return null;
   }
@@ -328,7 +356,7 @@ async function mirrorStart(ctx, sourceId) {
     throw new Error('Espelhar é só para monitores do PC.');
   }
   const status = await clientFor(tv).mirror(sourceId);
-  setCastTarget(tv.id);
+  setCastTarget(tv.id, 'local');
   return status;
 }
 
@@ -876,8 +904,11 @@ const API = Object.freeze({
   setIdleOptions,
 });
 
-/** Só fazem sentido no próprio PC (captura de tela e área de transferência dele). */
-const LOCAL_ONLY = new Set(['castOffer', 'selectCapture', 'readClipboard', 'writeClipboard']);
+/**
+ * Só fazem sentido no próprio PC (captura e área de transferência dele). castOffer vale
+ * pela rede: a página em https:// captura a tela do computador de quem usa e envia direto à TV.
+ */
+const LOCAL_ONLY = new Set(['selectCapture', 'readClipboard', 'writeClipboard']);
 /** Mudanças feitas pela rede que a janela do app precisa mostrar. */
 const CHANGES_TARGETS = new Set(['saveTv', 'removeTv', 'setMonitorEnabled', 'savePanels', 'setIdleImage', 'setIdleOptions']);
 
@@ -1003,6 +1034,8 @@ if (!app.requestSingleInstanceLock()) {
       iconFile: path.join(__dirname, 'assets', 'icon.png'),
       isAllowed: isWebAllowed,
       call: callFromWeb,
+      // https:// na mesma porta: o navegador só deixa transmitir a tela em conexão segura.
+      tls: (names) => loadOrCreateCert(path.join(settingsDir, 'https'), names),
     });
     webTvHub = createWebTvHub({
       findTvByTokenHash: (hash) => loadState().tvs.find((tv) => isWebTarget(tv) && tv.tokenHash === hash) ?? null,

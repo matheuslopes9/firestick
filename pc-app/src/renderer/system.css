@@ -144,6 +144,13 @@ body[data-tab="system"] .system-grid > .system-card:not(.remote-only) { display:
 .web-fields .web-pair-help { grid-column: 1 / -1; display: grid; gap: 8px; }
 .web-fields .web-pair-help [hidden] { display: none; }
 .web-only { display: none; }
+
+/* Transmitir pela página web: a tela de quem usa substitui a lista de fontes do PC controlador. */
+body[data-browser-cast="true"] .controller-sources { display: none; }
+.cast-browser { display: grid; gap: 10px; margin-bottom: 18px; }
+.cast-browser[hidden], .cast-secure[hidden] { display: none; }
+.cast-secure { display: grid; gap: 8px; }
+.secure-link { font-size: 15px; color: var(--accent, #5b8cff); overflow-wrap: anywhere; }
 body[data-kind="web"] .web-only { display: block; }
 body[data-kind="web"] #tab-screens .timing,
 body[data-kind="web"] #screen-list,
@@ -151,6 +158,5 @@ body[data-kind="web"] #screen-add,
 body[data-kind="web"] #save-bar,
 body[data-kind="web"] .transport,
 body[data-kind="web"] #fit-panel,
-body[data-kind="web"] #tv-control,
-body[data-kind="web"] #quick-form { display: none; }
+body[data-kind="web"] #tv-control { display: none; }
 .update-download .url-item code { font-size: 12px; }

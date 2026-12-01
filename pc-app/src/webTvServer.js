@@ -30,6 +30,8 @@ const PAGE_CSP = [
   "style-src 'self'",
   "script-src 'self'",
   "connect-src 'self'",
+  // Sites abertos pelo "Mostrar uma URL agora" ficam num iframe.
+  'frame-src http: https:',
   "frame-ancestors 'none'",
 ].join('; ');
 

@@ -17,8 +17,13 @@
     live: { label: 'Parar espelho', status: 'AO VIVO — a tela escolhida está no monitor.' },
     error: { label: 'Espelhar no monitor', status: '' },
   });
-  const REMOTE_CAST_NOTE = 'Pela página web, transmitir para a Fire TV só pelo app no PC controlador. '
-    + 'Para um monitor do PC controlador, selecione-o no topo e use “Espelhar no monitor”.';
+  const BROWSER_CAST_UI = Object.freeze({
+    idle: { label: 'Transmitir', status: 'Clique em Transmitir e escolha no navegador a tela, janela ou aba.' },
+    connecting: { label: 'Conectando…', status: 'Negociando o vídeo com a TV…' },
+    live: { label: 'Parar transmissão', status: 'AO VIVO — a tela deste computador está na TV.' },
+    error: { label: 'Transmitir', status: '' },
+  });
+  const INSECURE_NOTE = 'Para transmitir a tela deste computador, abra a página pelo endereço https:// mostrado acima.';
 
   /**
    * @param {{ onStateChange: (state: string) => void }} options
@@ -35,7 +40,13 @@
       buttonText: document.getElementById('cast-button-text'),
       status: document.getElementById('cast-status'),
       networkOptions: [document.querySelector('#tab-cast .switch'), document.querySelector('#tab-cast .segmented')],
+      browser: document.getElementById('cast-browser'),
+      secure: document.getElementById('cast-secure'),
+      secureLink: document.getElementById('cast-secure-link'),
     };
+    /** Pela página web, para uma TV pela rede: transmite a tela do computador de quem usa. */
+    const isRemote = window.tv.isRemote === true;
+    const canCastFromBrowser = window.tv.canCastFromBrowser === true;
 
     let selectedId = null;
     let quality = '720';
@@ -100,9 +111,12 @@
       }
     }
 
+    const browserMode = () => isRemote && !mirrorMode;
+
     function setUi(next, detail) {
       state = next;
-      const ui = (mirrorMode ? MIRROR_UI : CAST_UI)[next];
+      const table = mirrorMode ? MIRROR_UI : (browserMode() ? BROWSER_CAST_UI : CAST_UI);
+      const ui = table[next];
       el.button.dataset.state = next;
       el.button.disabled = next === 'connecting';
       el.buttonText.textContent = ui.label;
@@ -116,14 +130,23 @@
       onStateChange(next);
     }
 
-    /** Pela página web só dá para espelhar nos monitores do PC controlador (a Fire TV recebe do app). */
+    /** Pela página web, a TV recebe a tela do computador de quem usa — só em https://. */
     function applyRemoteLimit() {
-      if (!window.tv.isRemote || state === 'live' || state === 'connecting') {
+      const browser = browserMode();
+      document.body.dataset.browserCast = String(browser);
+      el.browser.hidden = !browser;
+      el.secure.hidden = !browser || canCastFromBrowser;
+      if (browser && !canCastFromBrowser) {
+        const url = `https://${window.location.host}/`;
+        el.secureLink.href = url;
+        el.secureLink.textContent = url;
+      }
+      if (!browser || state === 'live' || state === 'connecting') {
         return;
       }
-      el.button.disabled = !mirrorMode;
-      if (!mirrorMode) {
-        el.status.textContent = REMOTE_CAST_NOTE;
+      el.button.disabled = !canCastFromBrowser;
+      if (state === 'idle') {
+        el.status.textContent = canCastFromBrowser ? BROWSER_CAST_UI.idle.status : INSECURE_NOTE;
         el.status.dataset.kind = 'info';
       }
     }
@@ -206,6 +229,9 @@
     }
 
     async function refresh() {
+      if (browserMode()) {
+        return; // a fonte é escolhida no seletor do navegador
+      }
       const sources = await run(() => window.tv.listSources());
       if (!sources) {
         return;
@@ -230,6 +256,11 @@
         await stop();
         return;
       }
+      if (browserMode()) {
+        // O navegador mostra o seletor de tela/janela/aba dele.
+        await sender.start({ sourceId: null, audio: el.audio.checked, quality });
+        return;
+      }
       if (!selectedId) {
         toast('Escolha uma tela ou janela primeiro.', 'error');
         return;
@@ -252,6 +283,9 @@
       el.networkOptions.forEach((node) => { if (node) node.hidden = mirrorMode; });
       if (state !== 'live' && state !== 'connecting') {
         setUi('idle');
+      }
+      if (mirrorMode && isRemote) {
+        refresh(); // na página web a lista do PC controlador só é carregada para espelhar
       }
     }
 

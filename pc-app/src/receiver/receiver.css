@@ -117,6 +117,11 @@ h1 {
 
 #idle-image.contain { object-fit: contain; }
 
+#page {
+  border: 0;
+  background: #fff;
+}
+
 video {
   background: #000;
   object-fit: contain;

@@ -45,6 +45,24 @@ function isValidCode(code) {
   return code.length === CODE_LENGTH && [...code].every((ch) => CODE_ALPHABET.includes(ch));
 }
 
+/**
+ * Por que um site não abre dentro da página da TV (iframe), pelos cabeçalhos da resposta.
+ * @param {(name: string) => string | null} header leitor de cabeçalho (ex.: Headers.get)
+ * @returns {string | null} motivo, ou null se pode abrir
+ */
+function frameBlockReason(header) {
+  const xfo = String(header('x-frame-options') ?? '').trim().toLowerCase();
+  if (xfo === 'deny' || xfo === 'sameorigin') {
+    return 'X-Frame-Options';
+  }
+  const csp = String(header('content-security-policy') ?? '').toLowerCase();
+  const ancestors = csp.split(';').map((part) => part.trim()).find((part) => part.startsWith('frame-ancestors'));
+  if (ancestors && !/\s\*(\s|$)/.test(`${ancestors} `)) {
+    return 'Content-Security-Policy';
+  }
+  return null;
+}
+
 /** Só os números que a página da TV mede (nada de texto livre indo para a interface). */
 function cleanStats(input) {
   if (!input || typeof input !== 'object') {
@@ -220,7 +238,7 @@ function createWebTvHub({
     if (!channel) {
       channel = {
         queue: [], waiter: null, clientId: null, lastSeen: 0, idleSent: null,
-        cast: 'idle', stats: null, offer: null,
+        cast: 'idle', stats: null, offer: null, url: null,
       };
       channels.set(tvId, channel);
     }
@@ -279,6 +297,9 @@ function createWebTvHub({
       failOffer(channel, 'A página da TV foi recarregada.');
       queueIdle(tv.id, channel, { force: true });
       push(channel, { type: 'hello', name: tv.name });
+      if (channel.url) {
+        push(channel, { type: 'url', url: channel.url });
+      }
     } else {
       channel.waiter?.([]);
     }
@@ -380,6 +401,39 @@ function createWebTvHub({
     return true;
   }
 
+  function onlineChannel(tv) {
+    const channel = channels.get(tv.id);
+    if (!isOnline(channel)) {
+      throw new WebTvError(`“${tv.name}” está offline: abra o endereço deste PC no navegador da TV.`, 503);
+    }
+    return channel;
+  }
+
+  /** Abre um site na TV (por cima da tela de descanso) até voltar ao descanso. */
+  function showUrl(tv, url) {
+    const channel = onlineChannel(tv);
+    channel.url = url;
+    push(channel, { type: 'url', url });
+    return status(tv);
+  }
+
+  /** Recarrega o site aberto (ou nada, se está no descanso). */
+  function reloadUrl(tv) {
+    const channel = onlineChannel(tv);
+    if (channel.url) {
+      push(channel, { type: 'url', url: channel.url, reload: true });
+    }
+    return status(tv);
+  }
+
+  /** Fecha o site e volta à tela de descanso. */
+  function home(tv) {
+    const channel = onlineChannel(tv);
+    channel.url = null;
+    push(channel, { type: 'home' });
+    return status(tv);
+  }
+
   /** Imagem de descanso mudou no PC: manda o que cada TV online deve mostrar. */
   function refreshIdle(tvIds) {
     for (const tvId of tvIds) {
@@ -410,9 +464,9 @@ function createWebTvHub({
       kind: 'web',
       casting: channel.cast === 'active' || channel.cast === 'connecting',
       castStats: channel.stats,
-      mode: 'idle',
+      mode: channel.url ? 'url' : 'idle',
       screenCount: 0,
-      urls: [],
+      urls: channel.url ? [channel.url] : [],
       paused: false,
       index: 0,
     };
@@ -432,11 +486,12 @@ function createWebTvHub({
   return Object.freeze({
     hello, waitPairing, findPairing, confirmPairing,
     authenticate, poll, offer, answer, report, castStop, refreshIdle, forget, status, closeAll,
+    showUrl, reloadUrl, home,
     isOnline: (tvId) => isOnline(channels.get(tvId)),
   });
 }
 
 module.exports = {
-  createWebTvHub, hashToken, normalizeCode, cleanStats, WebTvError,
+  createWebTvHub, hashToken, normalizeCode, cleanStats, frameBlockReason, WebTvError,
   TOKEN_HASH_PATTERN, CODE_LENGTH, CODE_ALPHABET, PAIRING_TTL_MS, ONLINE_GRACE_MS,
 };

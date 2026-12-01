@@ -64,7 +64,7 @@
 
         <article class="card web-note web-only">
           <h2>TV pelo navegador</h2>
-          <p class="system-text">Esta TV abre a página do PC no navegador dela: mostra a <b>tela de descanso</b> abaixo e recebe a <b>transmissão</b> (aba Transmitir). O rodízio de sites precisa do app na Fire TV ou de um monitor do PC — muitos sites não deixam aparecer dentro de outra página.</p>
+          <p class="system-text">Esta TV abre a página do PC no navegador dela: mostra a <b>tela de descanso</b> abaixo, um <b>site avulso</b> (<i>Mostrar uma URL agora</i>, ao lado) e a <b>transmissão</b> (aba Transmitir — também pela página web, da tela do seu computador). O rodízio de sites precisa do app na Fire TV ou de um monitor do PC.</p>
         </article>
 
         <div id="screen-list" class="screen-list"></div>
@@ -119,17 +119,27 @@
             <h1>Transmitir minha tela <span class="h1-tv" id="cast-tv-name"></span></h1>
             <p class="lede">Escolha a tela inteira ou só uma janela. A TV selecionada troca para ela na hora e volta ao rodízio quando você parar. Pode minimizar o app: a transmissão continua.</p>
           </div>
-          <div class="head-actions">
+          <div class="head-actions controller-sources">
             <button id="monitors-identify" class="btn ghost" type="button" title="Mostra o número de cada monitor na própria tela por alguns segundos">Identificar monitores</button>
             <button id="sources-refresh" class="btn ghost" type="button">Atualizar lista</button>
           </div>
         </div>
 
-        <h2 class="group-title">Monitores (tela inteira)</h2>
-        <div id="sources-screens" class="source-grid large" role="radiogroup" aria-label="Telas inteiras"></div>
+        <article id="cast-browser" class="card cast-browser" hidden>
+          <h2>Tela deste computador</h2>
+          <p class="system-text">Ao clicar em <b>Transmitir</b>, o navegador pergunta o que enviar para a TV: a <b>tela inteira</b>, uma <b>janela</b> ou uma <b>aba</b>. Ótimo para reuniões. Para parar, use o botão abaixo ou “Parar compartilhamento” do navegador.</p>
+          <div id="cast-secure" class="cast-secure" hidden>
+            <p class="system-warn">O navegador só deixa transmitir a tela em conexão segura. Abra a página pelo endereço <b>https://</b> abaixo e entre com a senha de novo:</p>
+            <p><a id="cast-secure-link" class="secure-link mono" href="#">https://</a></p>
+            <p class="system-hint">Na primeira vez o navegador avisa “Sua conexão não é particular”: é o certificado próprio do PC controlador. Clique em <b>Avançado → Continuar para o site</b>.</p>
+          </div>
+        </article>
 
-        <h2 class="group-title">Janelas abertas</h2>
-        <div id="sources-windows" class="source-grid" role="radiogroup" aria-label="Janelas"></div>
+        <h2 class="group-title controller-sources">Monitores (tela inteira)</h2>
+        <div id="sources-screens" class="source-grid large controller-sources" role="radiogroup" aria-label="Telas inteiras"></div>
+
+        <h2 class="group-title controller-sources">Janelas abertas</h2>
+        <div id="sources-windows" class="source-grid controller-sources" role="radiogroup" aria-label="Janelas"></div>
 
         <div class="cast-bar">
           <label class="switch">
@@ -260,6 +270,8 @@
             </header>
             <p id="remote-lead" class="system-text">Abra um destes endereços no navegador de qualquer computador da rede e entre com a senha:</p>
             <ul id="remote-urls" class="url-list"></ul>
+            <p id="remote-secure-lead" class="system-hint" hidden>Para <b>transmitir a tela do seu computador</b> pela página (reuniões), abra pelo endereço seguro. Na primeira vez o navegador avisa sobre o certificado: <b>Avançado → Continuar</b>.</p>
+            <ul id="remote-secure-urls" class="url-list" hidden></ul>
             <p id="remote-error" class="system-warn" hidden></p>
 
             <div class="system-row local-only">

@@ -46,12 +46,13 @@ function listenError(err, port) {
  *   call: (method: string, args: unknown[], session: object) => Promise<unknown>,
  *   interfaces?: () => NodeJS.Dict<os.NetworkInterfaceInfo[]>,
  *   hostname?: () => string,
+ *   tls?: (names: string[]) => ({ key: string, cert: string } | null),
  *   logger?: Pick<Console, 'warn' | 'error'>,
  * }} options
  */
 function createRemoteAccess({
   systemStore, rendererDir, iconFile, isAllowed, call,
-  interfaces = os.networkInterfaces, hostname = os.hostname, logger = console,
+  interfaces = os.networkInterfaces, hostname = os.hostname, tls = () => null, logger = console,
 }) {
   const storedPassword = () => systemStore.load().remote.password;
   const server = createWebServer({
@@ -65,20 +66,39 @@ function createRemoteAccess({
     logger,
   });
   let running = false;
+  let secure = false;
   let error = null;
   let chain = Promise.resolve();
+
+  /** IPs, nome do PC e DNS personalizado: o que o certificado HTTPS precisa cobrir. */
+  function hostNames() {
+    const { remote } = systemStore.load();
+    return [remote.customHost, ...lanAddresses(interfaces()), hostname()].filter(Boolean);
+  }
+
+  function loadTls() {
+    try {
+      return tls(hostNames());
+    } catch (err) {
+      logger.warn('Sem HTTPS na página pela rede (certificado):', err.message);
+      return null;
+    }
+  }
 
   async function applyNow() {
     await server.close();
     running = false;
+    secure = false;
     error = null;
     const { remote } = systemStore.load();
     if (!remote.enabled) {
       return;
     }
     try {
-      await server.listen(remote.port, LISTEN_HOST);
+      const certificate = loadTls();
+      await server.listen(remote.port, LISTEN_HOST, certificate);
       running = true;
+      secure = certificate !== null;
     } catch (err) {
       error = listenError(err, remote.port);
       logger.warn(error);
@@ -97,6 +117,8 @@ function createRemoteAccess({
     const ips = lanAddresses(interfaces());
     const hosts = [remote.customHost, ...ips, hostname()].filter(Boolean);
     const urls = running ? hosts.map((host) => `http://${host}:${remote.port}/`) : [];
+    // Mesma porta em https://: só por ele o navegador deixa transmitir a tela do computador.
+    const secureUrls = running && secure ? hosts.map((host) => `https://${host}:${remote.port}/`) : [];
     return Object.freeze({
       enabled: remote.enabled,
       port: remote.port,
@@ -106,6 +128,7 @@ function createRemoteAccess({
       running,
       error,
       urls,
+      secureUrls,
     });
   }
 

@@ -2,7 +2,9 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createWebTvHub, hashToken, normalizeCode, cleanStats, PAIRING_TTL_MS } = require('../src/webTv');
+const {
+  createWebTvHub, hashToken, normalizeCode, cleanStats, frameBlockReason, PAIRING_TTL_MS,
+} = require('../src/webTv');
 
 function setup({ pollTimeoutMs = 50, answerTimeoutMs = 50 } = {}) {
   let clock = 1_000_000;
@@ -177,6 +179,35 @@ test('TV removida: a página volta para a tela de código', async () => {
   const waiting = hub.poll(tv, 'pagina-0001');
   hub.forget(tv.id);
   assert.deepEqual(await waiting, [{ type: 'unpaired' }]);
+});
+
+test('site avulso: abre por cima do descanso, volta a aparecer se a página recarregar e fecha', async () => {
+  const { hub, pair } = setup({ pollTimeoutMs: 500 });
+  const { tv } = await pair();
+  assert.throws(() => hub.showUrl(tv, 'https://exemplo.com/'), /offline/);
+  await hub.poll(tv, 'pagina-0001');
+  const shown = hub.showUrl(tv, 'https://exemplo.com/');
+  assert.equal(shown.mode, 'url');
+  assert.deepEqual(shown.urls, ['https://exemplo.com/']);
+  assert.deepEqual(await hub.poll(tv, 'pagina-0001'), [{ type: 'url', url: 'https://exemplo.com/' }]);
+  hub.reloadUrl(tv);
+  assert.deepEqual(await hub.poll(tv, 'pagina-0001'), [{ type: 'url', url: 'https://exemplo.com/', reload: true }]);
+  // TV recarregou o navegador: recebe o site de novo depois do descanso e do nome.
+  const again = await hub.poll(tv, 'pagina-0002');
+  assert.deepEqual(again.map((m) => m.type), ['idle', 'hello', 'url']);
+  assert.equal(hub.home(tv).mode, 'idle');
+  assert.deepEqual(await hub.poll(tv, 'pagina-0002'), [{ type: 'home' }]);
+  assert.deepEqual(hub.status(tv).urls, []);
+});
+
+test('frameBlockReason reconhece sites que não deixam abrir em iframe', () => {
+  const headers = (map) => (name) => map[name] ?? null;
+  assert.equal(frameBlockReason(headers({})), null);
+  assert.equal(frameBlockReason(headers({ 'x-frame-options': 'SAMEORIGIN' })), 'X-Frame-Options');
+  assert.equal(frameBlockReason(headers({ 'x-frame-options': 'DENY' })), 'X-Frame-Options');
+  assert.equal(frameBlockReason(headers({ 'content-security-policy': "default-src 'self'; frame-ancestors 'self'" })), 'Content-Security-Policy');
+  assert.equal(frameBlockReason(headers({ 'content-security-policy': 'frame-ancestors *' })), null);
+  assert.equal(frameBlockReason(headers({ 'content-security-policy': "script-src 'self'" })), null);
 });
 
 test('cleanStats guarda só números e textos curtos', () => {

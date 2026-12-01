@@ -27,6 +27,7 @@
     idleImage: $('idle-image'),
     idleDefault: $('idle-default'),
     tvName: $('tv-name'),
+    page: $('page'),
     video: $('screen'),
     hint: $('hint'),
     notice: $('notice')
@@ -47,6 +48,7 @@
   var lastTimestamp = 0;
   var hintTimer = null;
   var needsUnmute = false;
+  var shownUrl = null;       // site avulso aberto pelo PC (null = tela de descanso)
 
   // ---- Utilidades ------------------------------------------------------------------
 
@@ -110,7 +112,28 @@
   function show(screen) {
     el.pair.hidden = screen !== 'pair';
     el.idle.hidden = screen !== 'idle';
+    el.page.hidden = screen !== 'page';
     el.video.hidden = screen !== 'video';
+  }
+
+  /** O que aparece sem transmissão: o site avulso ou a tela de descanso. */
+  function restScreen() {
+    return shownUrl ? 'page' : 'idle';
+  }
+
+  function openUrl(url, reload) {
+    shownUrl = url;
+    if (reload || el.page.getAttribute('src') !== url) {
+      el.page.setAttribute('src', 'about:blank');
+      later(function () { if (shownUrl === url) { el.page.setAttribute('src', url); } }, 50);
+    }
+    if (!casting) { show('page'); }
+  }
+
+  function closeUrl() {
+    shownUrl = null;
+    el.page.setAttribute('src', 'about:blank');
+    if (!casting) { show(token ? 'idle' : 'pair'); }
   }
 
   function setNotice(text) {
@@ -197,12 +220,13 @@
   // ---- Mensagens do PC -----------------------------------------------------------------
 
   function startEvents() {
-    if (!casting) { show('idle'); }
+    if (!casting) { show(restScreen()); }
     poll();
   }
 
   function unpair() {
     endCast();
+    closeUrl();
     saveToken(null);
     idleKey = null;
     startPairing();
@@ -241,6 +265,12 @@
         return true;
       case 'stop':
         endCast();
+        return true;
+      case 'url':
+        openUrl(message.url, message.reload === true);
+        return true;
+      case 'home':
+        closeUrl();
         return true;
       case 'unpaired':
         unpair();
@@ -354,7 +384,7 @@
     closePeer();
     casting = false;
     needsUnmute = false;
-    show(token ? 'idle' : 'pair');
+    show(token ? restScreen() : 'pair');
     if (was && token && !stopped) { report('ended'); }
   }
 

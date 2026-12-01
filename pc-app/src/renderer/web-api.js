@@ -15,9 +15,10 @@
     'getUpdate', 'setUpdateToken', 'checkUpdate', 'installUpdate',
     'getIdle', 'setIdleImage', 'setIdleOptions',
   ]);
-  const CAST_MESSAGE = 'Pela página web não dá para transmitir a tela deste computador para a Fire TV: '
-    + 'use o app no PC. Para os monitores do PC controlador, use “Espelhar no monitor”.';
+  const CAST_MESSAGE = 'Para transmitir a tela deste computador, abra a página pelo endereço https:// (aba Transmitir).';
   const secureClipboard = Boolean(window.isSecureContext && navigator.clipboard?.readText);
+  /** O navegador só deixa capturar a tela em conexão segura (https://). */
+  const canCast = Boolean(window.isSecureContext && navigator.mediaDevices?.getDisplayMedia);
 
   async function post(url, body) {
     try {
@@ -93,8 +94,10 @@
 
   window.tv = Object.freeze({
     ...api,
-    selectCapture: unavailable(CAST_MESSAGE),
-    castOffer: unavailable(CAST_MESSAGE),
+    // O navegador mostra o próprio seletor de tela/janela/aba: não há fonte para escolher antes.
+    selectCapture: canCast ? async () => true : unavailable(CAST_MESSAGE),
+    castOffer: canCast ? (sdp) => call('castOffer', sdp) : unavailable(CAST_MESSAGE),
+    canCastFromBrowser: canCast,
     readClipboard,
     writeClipboard,
     logout,
