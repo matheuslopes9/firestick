@@ -65,7 +65,7 @@ npm run dist:portable            # (opcional) gera o portátil pc-app\dist\TV-Pa
 
 As configurações (TVs, telas, ajustes, senha da página web) ficam em `%APPDATA%\tv-painel-controle\`. Elas continuam lá ao reinstalar ou atualizar, e o desinstalador não as apaga. As versões novas chegam pela aba **Sistema → Atualizações** (veja a seção 8).
 
-> **Vindo da versão 1.0.0 (instalada em *Arquivos de Programas*, para todos os usuários):** desinstale essa uma vez em *Configurações → Aplicativos → TV Painel Controle* e rode o instalador novo. O instalador avisa se encontrar a antiga. As configurações ficam guardadas.
+> **Vindo da versão 1.0.0 (instalada em *Arquivos de Programas*, para todos os usuários):** é só rodar o instalador novo. Ele avisa que achou a versão antiga e, com o OK (o Windows pede administrador uma vez), remove-a sozinho, com pasta, atalhos e registro, e instala a nova no lugar. As configurações ficam guardadas.
 
 O **portátil** (`TV-Painel-Controle.exe`) é um arquivo só, sem instalar, bom para levar a outro PC. Ele usa as mesmas configurações.
 

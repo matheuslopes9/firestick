@@ -26,13 +26,37 @@
   StrCpy $isForceCurrentInstall "1"
 !macroend
 
-; A versão antiga ficava em Arquivos de Programas (para todos os usuários). As duas juntas
-; brigariam pelo atalho e pelo início com o Windows: pede para desinstalar a antiga antes.
+; A versão antiga (1.0.0) ficava em Arquivos de Programas, para todos os usuários. As duas juntas
+; brigariam pelo atalho e pelo início com o Windows: o instalador remove a antiga sozinho.
+; Precisa de administrador (é Arquivos de Programas): o Windows pergunta uma vez. Roda o
+; desinstalador antigo em silêncio e limpa o que sobrar (pasta, atalhos de todos os usuários,
+; registro). As configurações ficam em %APPDATA%\tv-painel-controle e não são tocadas.
 !macro customInit
   ReadRegStr $0 HKLM "${INSTALL_REGISTRY_KEY}" InstallLocation
   ${If} $0 != ""
-    MessageBox MB_OK|MB_ICONINFORMATION "Há uma versão antiga do TV Painel Controle instalada para todos os usuários em:$\r$\n$0$\r$\n$\r$\nDesinstale essa versão primeiro (Configurações > Aplicativos > TV Painel Controle > Desinstalar) e rode este instalador de novo.$\r$\n$\r$\nSuas TVs, telas e senha ficam guardadas." /SD IDOK
+    MessageBox MB_OKCANCEL|MB_ICONINFORMATION "Há uma versão antiga do TV Painel Controle instalada para todos os usuários em:$\r$\n$0$\r$\n$\r$\nEla será removida (pasta, atalhos e registro) e a nova instalada no lugar. O Windows vai pedir permissão de administrador.$\r$\n$\r$\nSuas TVs, telas e senha ficam guardadas." /SD IDCANCEL IDOK tvpRemoveOld
     Quit
+    tvpRemoveOld:
+    ; O app antigo aberto travaria os arquivos.
+    nsExec::Exec '"$SYSDIR\taskkill.exe" /F /T /IM "${APP_EXECUTABLE_FILENAME}"'
+    Pop $1
+    Sleep 1500
+    ; "_?=" roda o desinstalador no lugar e espera; tem de ser o último parâmetro, sem aspas.
+    ; Depois, tudo o que sobrar é apagado (inclusive se o desinstalador antigo nem existir mais).
+    ; Trava: só apaga a pasta se ela for mesmo a do app (tem o .exe ou o desinstalador dele).
+    StrCpy $2 ""
+    ${If} ${FileExists} "$0\${APP_EXECUTABLE_FILENAME}"
+    ${OrIf} ${FileExists} "$0\${UNINSTALL_FILENAME}"
+      StrCpy $2 'rmdir /s /q "$0" & '
+    ${EndIf}
+    StrCpy $1 '/c ""$0\${UNINSTALL_FILENAME}" /S /allusers _?=$0& $2reg delete "HKLM\${INSTALL_REGISTRY_KEY}" /f /reg:64 & reg delete "HKLM\${INSTALL_REGISTRY_KEY}" /f /reg:32 & reg delete "HKLM\${UNINSTALL_REGISTRY_KEY}" /f /reg:64 & reg delete "HKLM\${UNINSTALL_REGISTRY_KEY}" /f /reg:32 & del /f /q "%ProgramData%\Microsoft\Windows\Start Menu\Programs\${SHORTCUT_NAME}.lnk" "%PUBLIC%\Desktop\${SHORTCUT_NAME}.lnk""'
+    ExecShellWait "runas" "$SYSDIR\cmd.exe" $1 SW_HIDE
+    ClearErrors
+    ReadRegStr $1 HKLM "${INSTALL_REGISTRY_KEY}" InstallLocation
+    ${If} $1 != ""
+      MessageBox MB_OK|MB_ICONEXCLAMATION "Não foi possível remover a versão antiga (a permissão de administrador foi negada?).$\r$\n$\r$\nDesinstale-a em Configurações > Aplicativos > TV Painel Controle > Desinstalar e rode este instalador de novo." /SD IDOK
+      Quit
+    ${EndIf}
   ${EndIf}
 !macroend
 
