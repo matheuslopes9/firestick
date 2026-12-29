@@ -29,7 +29,7 @@ A última versão fica sempre nestes links:
 |---|---|
 | App do PC: **instalador** (recomendado, se atualiza sozinho) | [TV-Painel-Controle-Setup.exe](https://github.com/matheuslopes9/firestick/releases/latest/download/TV-Painel-Controle-Setup.exe) |
 | App do PC: portátil (sem instalar, não se atualiza) | [TV-Painel-Controle.exe](https://github.com/matheuslopes9/firestick/releases/latest/download/TV-Painel-Controle.exe) |
-| App da Fire TV | [TV-Painel-FireTV.apk](https://github.com/matheuslopes9/firestick/releases/latest/download/TV-Painel-FireTV.apk) |
+| App Android: Fire TV, Android TV, TV box, tablet, celular (a partir da próxima release) | [TV-Painel-Android.apk](https://github.com/matheuslopes9/firestick/releases/latest/download/TV-Painel-Android.apk) |
 
 Todas as versões e as novidades: <https://github.com/matheuslopes9/firestick/releases>.
 
@@ -37,12 +37,26 @@ Todas as versões e as novidades: <https://github.com/matheuslopes9/firestick/re
 
 ### 1. App da TV (uma vez)
 
+#### Pelo APK, em qualquer Android (5.1 ou mais novo)
+
+1. Leve o `TV-Painel-Android.apk` ao aparelho (link de *Download*, pendrive…) e instale. O Android pede para liberar *fontes desconhecidas* na primeira vez.
+2. Toque em **Abrir**. O Android não deixa nenhum app se abrir sozinho logo depois de instalado.
+3. No Android 10 ou mais novo, o app pede a permissão que falta: **Ativar** → ligue *TV Painel* → volte. Reinicie o aparelho uma vez pelo menu dele, sem tirar da tomada: o Android demora a gravar a permissão e pode perdê-la num corte de energia logo em seguida. Daí em diante ele abre sozinho ao ligar o aparelho e depois de cada atualização.
+4. Cadastre o **IP** e o **código** da tela no app do PC (aba **TVs**).
+
+- **A chave da permissão aparece bloqueada (Android 15 ou mais novo):** *Configurações → Apps → TV Painel → ⋮ → Permitir configurações restritas*, e tente de novo.
+- **Não abre ao ligar:** tire a senha de bloqueio de tela; em Xiaomi, Huawei e parecidos, libere também a *Inicialização automática* do app nas configurações.
+- **O aparelho não tem a tela da permissão** (algumas TVs): use o `deploy-tv.ps1`, abaixo, que libera pelo PC.
+- **"App não instalado" ao atualizar:** o app que está lá veio de uma release até a v1.5.0, cada uma com uma assinatura. Desinstale e instale de novo, uma vez (o código da TV muda).
+
+#### Pelo PC, com ADB
+
 Pré-requisito: no Firestick, **Configurações → Minha Fire TV → Opções do desenvolvedor → Depuração ADB = Ativada**.
 
 ```powershell
 # Na raiz do projeto, em PowerShell
 scripts\setup-toolchain.ps1     # baixa JDK 17 + Android SDK + Gradle em .toolchain\ (~700 MB)
-scripts\build-tv.ps1            # roda os testes e gera o APK
+scripts\build-tv.ps1            # roda os testes e gera o APK (apk\TV-Painel-Android.apk)
 scripts\deploy-tv.ps1           # instala no Firestick (10.100.1.148) e mostra o código
 ```
 
@@ -175,7 +189,8 @@ Se o Actions falhar depois da tag enviada, corrija e rode de novo em *Actions �
 - O endereço de onde baixar vem embutido no instalador. Pela página web não dá para trocá-lo.
 - O app não instala versões mais antigas do que a instalada.
 - **Vindo da versão 1.0.x (que pedia token):** se o token estiver cadastrado, ela já acha a versão nova. Senão, instale uma vez o `TV-Painel-Controle-Setup.exe` pelo link de *Download*, por cima: as configurações ficam e daí em diante ele atualiza sem token.
-- **App da Fire TV:** a versão vai no `tv-app/app/build.gradle` (`versionCode` e `versionName`; suba os dois a cada mudança no app da TV). O APK de cada release é instalado com `scripts\deploy-tv.ps1` ou por ADB: `adb install -r TV-Painel-FireTV.apk`.
+- **App da Fire TV:** a versão vai no `tv-app/app/build.gradle` (`versionCode` e `versionName`; suba os dois a cada mudança no app da TV). Para atualizar, instale o `TV-Painel-Android.apk` novo por cima. O `TV-Painel-FireTV.apk` é o mesmo arquivo, com o nome antigo.
+- **Assinatura do APK:** o Actions assina com a chave do secret `TV_KEYSTORE_BASE64` (o `%USERPROFILE%\.android\debug.keystore` do PC de desenvolvimento, em base64). Sem o secret, o APK da release não atualiza por cima do já instalado. Guarde uma cópia dessa chave e nunca a coloque no repositório.
 
 ## Uso
 

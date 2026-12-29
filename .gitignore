@@ -7,6 +7,11 @@ tv-app/build/
 tv-app/app/build/
 tv-app/local.properties
 
+# APK pronto para instalar (scripts\build-tv.ps1) e chaves de assinatura
+apk/
+*.keystore
+*.jks
+
 # Prints de pré-visualização do Playwright
 .playwright-mcp/
 

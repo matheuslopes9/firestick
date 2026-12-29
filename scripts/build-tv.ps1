@@ -1,7 +1,8 @@
 ﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
-  Roda os testes unitários e gera o APK do app da TV (debug).
+  Roda os testes unitários e gera os APKs do app Android: o de instalar em qualquer aparelho
+  (apk\TV-Painel-Android.apk) e o de debug, usado pelo deploy-tv.ps1.
 .PARAMETER SkipTests
   Gera o APK sem rodar os testes.
 #>
@@ -13,12 +14,14 @@ $ErrorActionPreference = 'Continue'
 . "$PSScriptRoot\_toolchain.ps1"
 Use-Toolchain
 
-$tasks = @('assembleDebug')
+$tasks = @('assembleDebug', 'assembleRelease')
 if (-not $SkipTests) { $tasks = @('testDebugUnitTest') + $tasks }
 
 & gradle.bat -p "$TvApp" @tasks --console=plain
 Assert-LastExit 'Build do app da TV'
+New-Item -ItemType Directory -Force (Split-Path $InstallApk) | Out-Null
+Copy-Item -Force $ReleaseApk $InstallApk -ErrorAction Stop
 
 Write-Host ''
-Write-Host "APK gerado: $ApkPath" -ForegroundColor Green
-Write-Host 'Próximo passo: scripts\deploy-tv.ps1'
+Write-Host "APK para instalar em qualquer Android: $InstallApk" -ForegroundColor Green
+Write-Host 'Ou instale pela rede (ADB): scripts\deploy-tv.ps1'

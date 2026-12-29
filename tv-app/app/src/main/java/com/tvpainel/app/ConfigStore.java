@@ -18,6 +18,7 @@ final class ConfigStore {
     private static final String KEY_FIT = "display_fit";
     private static final String KEY_IDLE_ID = "idle_id";
     private static final String KEY_IDLE_FIT = "idle_fit";
+    private static final String KEY_AUTOSTART_DECLINED = "autostart_declined";
     private static final String TAG = "ConfigStore";
 
     /** Sem caracteres ambíguos (0/O, 1/I/L) para facilitar digitar o que aparece na TV. */
@@ -75,6 +76,15 @@ final class ConfigStore {
 
     void saveIdle(String id, String fit) {
         prefs.edit().putString(KEY_IDLE_ID, id).putString(KEY_IDLE_FIT, fit).apply();
+    }
+
+    /** O usuário escolheu "Agora não" para a abertura automática: não perguntar a cada abertura. */
+    boolean isAutoStartDeclined() {
+        return prefs.getBoolean(KEY_AUTOSTART_DECLINED, false);
+    }
+
+    void saveAutoStartDeclined(boolean declined) {
+        prefs.edit().putBoolean(KEY_AUTOSTART_DECLINED, declined).apply();
     }
 
     String getOrCreateToken() {

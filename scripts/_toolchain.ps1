@@ -6,6 +6,8 @@ $AndroidSdk  = Join-Path $Toolchain 'android-sdk'
 $GradleHome  = Join-Path $Toolchain 'gradle-8.7'
 $TvApp       = Join-Path $ProjectRoot 'tv-app'
 $ApkPath     = Join-Path $TvApp 'app\build\outputs\apk\debug\app-debug.apk'
+$ReleaseApk  = Join-Path $TvApp 'app\build\outputs\apk\release\app-release.apk'
+$InstallApk  = Join-Path $ProjectRoot 'apk\TV-Painel-Android.apk'
 $Adb         = Join-Path $AndroidSdk 'platform-tools\adb.exe'
 $PackageName = 'com.tvpainel.app'
 

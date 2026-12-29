@@ -27,7 +27,7 @@ env:
 
 jobs:
   tv-app:
-    name: App da Fire TV (testes + APK)
+    name: App Android / Fire TV (testes + APK)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -44,16 +44,31 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Testes e APK
-        run: gradle -p tv-app testDebugUnitTest assembleDebug --console=plain
+      # Sem a chave fixa, cada release sairia com outra assinatura e o Android recusaria atualizar por cima.
+      - name: Chave de assinatura
+        env:
+          TV_KEYSTORE_BASE64: ${{ secrets.TV_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$TV_KEYSTORE_BASE64" ]; then
+            echo "::warning::Secret TV_KEYSTORE_BASE64 ausente: este APK não atualiza por cima do já instalado."
+            exit 0
+          fi
+          printf '%s' "$TV_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/tv.keystore"
+          echo "TV_KEYSTORE_FILE=$RUNNER_TEMP/tv.keystore" >> "$GITHUB_ENV"
 
+      - name: Testes e APK
+        run: gradle -p tv-app testDebugUnitTest assembleRelease --console=plain
+
+      # O mesmo APK com dois nomes: o antigo continua valendo para os links já divulgados.
       - name: Renomeia o APK
-        run: cp tv-app/app/build/outputs/apk/debug/app-debug.apk TV-Painel-FireTV.apk
+        run: |
+          cp tv-app/app/build/outputs/apk/release/app-release.apk TV-Painel-Android.apk
+          cp TV-Painel-Android.apk TV-Painel-FireTV.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: tv-apk
-          path: TV-Painel-FireTV.apk
+          path: TV-Painel-*.apk
           if-no-files-found: error
 
   pc-app:
@@ -111,10 +126,10 @@ jobs:
           name: tv-apk
           path: ${{ runner.temp }}
 
-      - name: Anexa o APK da Fire TV à release
+      - name: Anexa o APK do Android à release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload $env:TAG "$env:RUNNER_TEMP\TV-Painel-FireTV.apk" --repo $env:RELEASES_REPO --clobber
+        run: gh release upload $env:TAG "$env:RUNNER_TEMP\TV-Painel-Android.apk" "$env:RUNNER_TEMP\TV-Painel-FireTV.apk" --repo $env:RELEASES_REPO --clobber
 
       - name: Links
         run: |
@@ -122,4 +137,4 @@ jobs:
           "### Publicado $env:TAG" >> $env:GITHUB_STEP_SUMMARY
           "- Instalador: $base/latest/download/TV-Painel-Controle-Setup.exe" >> $env:GITHUB_STEP_SUMMARY
           "- Portátil: $base/latest/download/TV-Painel-Controle.exe" >> $env:GITHUB_STEP_SUMMARY
-          "- Fire TV: $base/latest/download/TV-Painel-FireTV.apk" >> $env:GITHUB_STEP_SUMMARY
+          "- Android / Fire TV: $base/latest/download/TV-Painel-Android.apk" >> $env:GITHUB_STEP_SUMMARY

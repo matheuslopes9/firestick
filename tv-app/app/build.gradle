@@ -10,13 +10,26 @@ android {
         applicationId 'com.tvpainel.app'
         minSdk 22
         targetSdk 34
-        versionCode 2
-        versionName '1.1.0'
+        versionCode 3
+        versionName '1.2.0'
+    }
+
+    // A assinatura precisa ser sempre a mesma: com outra, o Android recusa a atualização por cima.
+    // No Actions a chave vem do secret TV_KEYSTORE_BASE64; no PC de desenvolvimento é a
+    // %USERPROFILE%\.android\debug.keystore (a mesma das TVs já instaladas). Guarde uma cópia dela.
+    def fixedKeystore = System.getenv('TV_KEYSTORE_FILE')
+    signingConfigs {
+        debug {
+            if (fixedKeystore) {
+                storeFile file(fixedKeystore)
+            }
+        }
     }
 
     buildTypes {
         release {
             minifyEnabled false
+            signingConfig signingConfigs.debug
         }
     }
 

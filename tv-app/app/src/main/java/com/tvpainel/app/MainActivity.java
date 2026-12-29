@@ -1,6 +1,7 @@
 package com.tvpainel.app;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
@@ -54,6 +55,8 @@ public final class MainActivity extends Activity implements ApiRouter.Handler, C
     private TextView fitGuideText;
     private String token;
     private String serverError;
+    private AlertDialog autoStartDialog;
+    private boolean awaitingAutoStart;
     private volatile boolean castActive;
     private volatile boolean foreground;
     /** Página da tela de descanso já montada (com a imagem em data: URL); null = tela padrão. */
@@ -65,7 +68,10 @@ public final class MainActivity extends Activity implements ApiRouter.Handler, C
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
-                | WindowManager.LayoutParams.FLAG_FULLSCREEN);
+                | WindowManager.LayoutParams.FLAG_FULLSCREEN
+                | WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+        // Sem isto, em celulares fica uma faixa preta sobre a página onde estava a barra de navegação.
+        getWindow().setNavigationBarColor(Color.TRANSPARENT);
 
         store = new ConfigStore(this);
         token = store.getOrCreateToken();
@@ -96,12 +102,38 @@ public final class MainActivity extends Activity implements ApiRouter.Handler, C
         startServer();
         panels.start();
         showInfo();
+        if (!store.isAutoStartDeclined()) {
+            offerAutoStart();
+        }
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         foreground = true;
+        if (awaitingAutoStart) {
+            awaitingAutoStart = false;
+            if (AutoStart.needsPermission(this)) {
+                showInfo();
+            } else {
+                showMessage("Tudo pronto: o TV Painel abre sozinho ao ligar");
+            }
+        }
+    }
+
+    /** Celulares e tablets: esconde também a barra de navegação (volta a sumir após o uso). */
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                    | View.SYSTEM_UI_FLAG_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        }
     }
 
     @Override
@@ -114,6 +146,9 @@ public final class MainActivity extends Activity implements ApiRouter.Handler, C
     @Override
     protected void onDestroy() {
         handler.removeCallbacksAndMessages(null);
+        if (autoStartDialog != null) {
+            autoStartDialog.dismiss();
+        }
         if (server != null) {
             server.stop();
         }
@@ -153,6 +188,7 @@ public final class MainActivity extends Activity implements ApiRouter.Handler, C
         switch (code) {
             case KeyEvent.KEYCODE_MENU:
                 showInfo();
+                offerAutoStart();
                 break;
             case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD:
                 panels.step(1);
@@ -427,9 +463,38 @@ public final class MainActivity extends Activity implements ApiRouter.Handler, C
         startActivity(intent);
     }
 
+    /** Leva o usuário à permissão que faz o app abrir sozinho; não faz nada se já está liberada. */
+    private void offerAutoStart() {
+        if (!AutoStart.needsPermission(this) || (autoStartDialog != null && autoStartDialog.isShowing())) {
+            return;
+        }
+        autoStartDialog = new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("Abrir sozinho ao ligar")
+                .setMessage("Falta só uma permissão para o TV Painel abrir sozinho quando o aparelho ligar"
+                        + " e quando o PC mandar algo.\n\nNa próxima tela, escolha \"TV Painel\" na lista, ligue a chave"
+                        + " e volte para cá.")
+                .setPositiveButton("Ativar", (dialog, which) -> {
+                    store.saveAutoStartDeclined(false);
+                    awaitingAutoStart = AutoStart.openSettings(this);
+                    if (!awaitingAutoStart) {
+                        // Sem a tela de ajustes, perguntar de novo a cada abertura não ajuda.
+                        store.saveAutoStartDeclined(true);
+                        showOverlay("Este aparelho não tem essa tela de ajustes: libere pelo PC com deploy-tv.ps1",
+                                INFO_VISIBLE_MS);
+                    }
+                })
+                .setNegativeButton("Agora não", (dialog, which) -> store.saveAutoStartDeclined(true))
+                .create();
+        autoStartDialog.show();
+        autoStartDialog.getButton(AlertDialog.BUTTON_POSITIVE).requestFocus();
+    }
+
     private String infoText() {
         String base = "TV Painel  •  " + NetUtil.localIpv4() + ":" + CommandServer.PORT
                 + "  •  Código " + token;
+        if (AutoStart.needsPermission(this)) {
+            base += "\nAbertura automática desligada: toque aqui ou aperte ☰ para ativar";
+        }
         return serverError == null ? base : base + "\n" + serverError;
     }
 
@@ -516,7 +581,7 @@ public final class MainActivity extends Activity implements ApiRouter.Handler, C
                 + "<p>Abra o app <b>TV Painel Controle</b> no PC e informe:</p>"
                 + "<p>IP <b>" + NetUtil.localIpv4() + "</b> &nbsp; Porta <b>" + CommandServer.PORT + "</b></p>"
                 + "<p>Código <b>" + token + "</b></p>"
-                + "<p style='opacity:.6;margin-top:3vw'>☰ mostra o código • ⏪ ⏩ trocam a tela"
+                + "<p style='opacity:.6;margin-top:3vw'>☰ ou Voltar mostra o código • ⏪ ⏩ trocam a tela"
                 + " • ⏯ pausa o rodízio</p>"
                 + "</div></body></html>";
     }
@@ -561,6 +626,8 @@ public final class MainActivity extends Activity implements ApiRouter.Handler, C
         view.setBackgroundColor(Color.argb(200, 15, 23, 42));
         view.setPadding(dp(16), dp(10), dp(16), dp(10));
         view.setVisibility(View.GONE);
+        view.setOnClickListener(v -> offerAutoStart());
+        view.setFocusable(false); // o controle remoto continua indo para as páginas
         return view;
     }
 
