@@ -14,9 +14,11 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.webkit.CookieManager;
 import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
 
 import androidx.webkit.ScriptHandler;
 import androidx.webkit.WebViewCompat;
@@ -26,6 +28,9 @@ import org.json.JSONException;
 import org.json.JSONObject;
 import org.json.JSONTokener;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.Collections;
 import java.util.Locale;
 
@@ -74,12 +79,17 @@ final class PaneView {
             + "el.dispatchEvent(new Event('input',{bubbles:true}));return 'ok';}"
             + "return 'sem-campo';})";
 
+    /** Espaço do painel: a WebView e, por cima, a página em tela cheia (só dentro do painel). */
+    private final FrameLayout container;
     private final TvWebView webView;
+    private final String fullscreenScript;
     private final float density;
     private final boolean documentStartSupported;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable retryTask = this::reload;
 
+    private View fullscreenView;
+    private WebChromeClient.CustomViewCallback fullscreenCallback;
     private String contentKey;
     private int zoom;
     private int widthPx;
@@ -89,7 +99,10 @@ final class PaneView {
     @SuppressLint("SetJavaScriptEnabled")
     PaneView(Context context) {
         this.density = context.getResources().getDisplayMetrics().density;
+        this.fullscreenScript = readAsset(context, "fullscreen.js");
         this.webView = new TvWebView(context);
+        this.container = new FrameLayout(context);
+        container.addView(webView, matchParent());
         this.documentStartSupported = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT);
 
         WebSettings settings = webView.getSettings();
@@ -103,6 +116,17 @@ final class PaneView {
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true);
 
         webView.setBackgroundColor(Color.BLACK);
+        webView.setWebChromeClient(new PaneChromeClient(new PaneChromeClient.Fullscreen() {
+            @Override
+            public void enter(View view, WebChromeClient.CustomViewCallback callback) {
+                enterFullscreen(view, callback);
+            }
+
+            @Override
+            public void exit() {
+                exitFullscreen();
+            }
+        }));
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public void onPageFinished(WebView view, String url) {
@@ -123,7 +147,50 @@ final class PaneView {
     }
 
     View view() {
-        return webView;
+        return container;
+    }
+
+    boolean isFullscreen() {
+        return fullscreenView != null;
+    }
+
+    private void enterFullscreen(View view, WebChromeClient.CustomViewCallback callback) {
+        if (fullscreenView != null) {
+            callback.onCustomViewHidden();
+            return;
+        }
+        fullscreenView = view;
+        fullscreenCallback = callback;
+        view.setBackgroundColor(Color.BLACK);
+        container.addView(view, matchParent());
+        view.requestFocus();
+    }
+
+    /** Sai da tela cheia, a pedido da página ou do app (e então avisa a página). */
+    void exitFullscreen() {
+        if (fullscreenView == null) {
+            return;
+        }
+        View view = fullscreenView;
+        WebChromeClient.CustomViewCallback callback = fullscreenCallback;
+        fullscreenView = null; // antes do callback, que pode chamar este método de novo
+        fullscreenCallback = null;
+        boolean hadFocus = view.hasFocus();
+        container.removeView(view);
+        callback.onCustomViewHidden();
+        if (hadFocus) {
+            webView.requestFocus();
+        }
+    }
+
+    /** Quem recebe teclas e rolagem: em tela cheia, a WebView de baixo ignora os eventos. */
+    private View inputView() {
+        return fullscreenView != null ? fullscreenView : webView;
+    }
+
+    private static FrameLayout.LayoutParams matchParent() {
+        return new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT);
     }
 
     /** Mostra a URL com a resolução virtual calculada a partir da largura do painel. */
@@ -132,9 +199,11 @@ final class PaneView {
         if (viewportChanged) {
             zoom = newZoom;
             widthPx = newWidthPx;
-            installViewport(buildViewportScript(viewportWidth(newWidthPx, newZoom), viewportScale(density, newZoom)));
+            installViewport(buildViewportScript(viewportWidth(newWidthPx, newZoom), viewportScale(density, newZoom))
+                    + "\n" + fullscreenScript);
         }
         if (viewportChanged || !url.equals(contentKey)) {
+            exitFullscreen();
             contentKey = url;
             handler.removeCallbacks(retryTask);
             webView.loadUrl(url);
@@ -143,6 +212,7 @@ final class PaneView {
 
     /** HTML local (tela de boas-vindas), sem resolução virtual. */
     void showHtml(String html) {
+        exitFullscreen();
         zoom = 0;
         widthPx = 0;
         installViewport("");
@@ -155,6 +225,7 @@ final class PaneView {
         if (contentKey == null) {
             return;
         }
+        exitFullscreen();
         contentKey = null;
         handler.removeCallbacks(retryTask);
         webView.loadUrl(BLANK);
@@ -167,6 +238,10 @@ final class PaneView {
     }
 
     boolean goBack() {
+        if (isFullscreen()) {
+            exitFullscreen();
+            return true;
+        }
         if (webView.canGoBack()) {
             webView.goBack();
             return true;
@@ -175,7 +250,7 @@ final class PaneView {
     }
 
     boolean hasFocus() {
-        return webView.hasFocus();
+        return container.hasFocus();
     }
 
     // ---- Controle remoto (comandos do PC) ----------------------------------------------
@@ -186,10 +261,10 @@ final class PaneView {
      */
     float[] prepareTap(float fx, float fy) {
         enterRemoteMode();
-        webView.requestFocus();
+        inputView().requestFocus();
         int[] location = new int[2];
-        webView.getLocationOnScreen(location);
-        return new float[]{location[0] + fx * webView.getWidth(), location[1] + fy * webView.getHeight()};
+        container.getLocationOnScreen(location);
+        return new float[]{location[0] + fx * container.getWidth(), location[1] + fy * container.getHeight()};
     }
 
     /**
@@ -198,7 +273,7 @@ final class PaneView {
      */
     void jsTap(float fx, float fy) {
         enterRemoteMode();
-        webView.requestFocus();
+        inputView().requestFocus();
         String args = String.format(Locale.US, "(%.5f,%.5f)", fx, fy);
         webView.evaluateJavascript(JS_TAP_SCRIPT + args, null);
     }
@@ -245,7 +320,7 @@ final class PaneView {
      */
     void typeText(String text) {
         enterRemoteMode();
-        webView.requestFocus();
+        inputView().requestFocus();
         webView.evaluateJavascript(INSERT_TEXT_SCRIPT + "(" + JSONObject.quote(text) + ")", result -> {
             if (!"\"ok\"".equals(result)) {
                 dispatchCharacters(text);
@@ -255,10 +330,15 @@ final class PaneView {
 
     void pressKey(int keyCode, int metaState) {
         enterRemoteMode();
-        webView.requestFocus();
+        if (keyCode == KeyEvent.KEYCODE_ESCAPE && isFullscreen()) {
+            exitFullscreen(); // como o Esc do navegador
+            return;
+        }
+        View target = inputView();
+        target.requestFocus();
         long now = SystemClock.uptimeMillis();
-        webView.dispatchKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0, metaState));
-        webView.dispatchKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0, metaState));
+        target.dispatchKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0, metaState));
+        target.dispatchKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0, metaState));
     }
 
     /** Rolagem de roda do mouse no ponto indicado (rola o elemento debaixo dele). */
@@ -267,13 +347,13 @@ final class PaneView {
         properties[0].id = 0;
         properties[0].toolType = MotionEvent.TOOL_TYPE_MOUSE;
         MotionEvent.PointerCoords[] coords = {new MotionEvent.PointerCoords()};
-        coords[0].x = fx * webView.getWidth();
-        coords[0].y = fy * webView.getHeight();
+        coords[0].x = fx * container.getWidth();
+        coords[0].y = fy * container.getHeight();
         coords[0].setAxisValue(MotionEvent.AXIS_VSCROLL, -notches);
         long now = SystemClock.uptimeMillis();
         MotionEvent event = MotionEvent.obtain(now, now, MotionEvent.ACTION_SCROLL, 1, properties, coords,
                 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_MOUSE, 0);
-        webView.dispatchGenericMotionEvent(event);
+        inputView().dispatchGenericMotionEvent(event);
         event.recycle();
     }
 
@@ -295,7 +375,7 @@ final class PaneView {
                 continue;
             }
             for (KeyEvent event : events) {
-                webView.dispatchKeyEvent(event);
+                inputView().dispatchKeyEvent(event);
             }
         }
     }
@@ -325,6 +405,20 @@ final class PaneView {
             scriptHandler = WebViewCompat.addDocumentStartJavaScript(webView, script, Collections.singleton("*"));
         } catch (RuntimeException e) {
             Log.w(TAG, "Script de viewport no início do documento indisponível; usando só onPageFinished", e);
+        }
+    }
+
+    private static String readAsset(Context context, String name) {
+        try (InputStream input = context.getAssets().open(name)) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buffer = new byte[4096];
+            for (int read = input.read(buffer); read != -1; read = input.read(buffer)) {
+                out.write(buffer, 0, read);
+            }
+            return out.toString("UTF-8");
+        } catch (IOException e) {
+            Log.e(TAG, "Arquivo do app ilegível: " + name, e);
+            return "";
         }
     }
 

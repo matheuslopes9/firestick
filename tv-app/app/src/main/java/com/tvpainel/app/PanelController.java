@@ -208,6 +208,11 @@ final class PanelController {
 
     /** @return true se tratou o BACK (saiu da URL avulsa ou voltou página no painel em foco) */
     boolean goBack() {
+        for (PaneView pane : panes) {
+            if (pane.isFullscreen()) {
+                return pane.goBack(); // primeiro sai da tela cheia da página
+            }
+        }
         if (override != null) {
             resume();
             return true;
