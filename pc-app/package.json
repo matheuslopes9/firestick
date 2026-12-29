@@ -7,7 +7,7 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test --experimental-test-coverage",
-    "icons": "node scripts/make-icons.js",
+    "icons": "electron scripts/make-icons.js",
     "dist": "electron-builder --win nsis --publish never",
     "dist:portable": "electron-builder --win portable --publish never",
     "release": "electron-builder --win nsis --publish always"

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="84 102 430 356" width="430" height="356" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M268 396h64v48h-64z" fill="#141824"/>
+  <path d="M258.5 419v28M340 419v28M201.5 449.5h196" stroke="#fff" stroke-width="15"/>
+  <rect x="93.5" y="111.5" width="411" height="280" rx="31" fill="#0f1320" stroke="#fff" stroke-width="17"/>
+  <g stroke="#fff" stroke-width="10">
+    <rect x="124" y="142" width="208" height="123" rx="11"/>
+    <rect x="347" y="142" width="128" height="116" rx="11"/>
+    <rect x="241" y="265" width="91" height="96" rx="11"/>
+  </g>
+  <rect x="119" y="269" width="117" height="97" rx="16" fill="#1a7cf0"/>
+  <rect x="343" y="269" width="136" height="97" rx="16" fill="#2bc48a"/>
+  <path d="M155.5 175.5h45M221.5 175.5h16M155.5 200.5h19M195.5 200.5h19M155.5 224.5h26M202.5 224.5h17" stroke="#fff" stroke-width="13"/>
+  <path d="M365 221l27-29 27 12 31-33" stroke="#fff" stroke-width="7"/>
+  <path d="M392 192h.01M419 204h.01M450 171h.01" stroke="#fff" stroke-width="16"/>
+  <path d="M157.5 320v14.5M177.5 311v23.5M197.5 299.5v35" stroke="#fff" stroke-width="11"/>
+  <path d="M264 293h39M264 312h27M264 331h36" stroke="#fff" stroke-width="8.5"/>
+  <path d="M394.5 318l11 10.5 21.5-23.5" stroke="#fff" stroke-width="8"/>
+</svg>

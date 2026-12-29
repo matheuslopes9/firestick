@@ -78,18 +78,7 @@ kbd {
 }
 
 .brand { display: flex; align-items: center; gap: 12px; }
-.brand-mark {
-  position: relative; width: 30px; height: 20px;
-  border: 2px solid var(--text); border-radius: 5px;
-}
-.brand-mark span {
-  position: absolute; inset: 3px 50% 3px 3px; border-radius: 2px;
-  background: var(--accent); box-shadow: 13px 0 0 -1px var(--ok);
-}
-.brand-mark::after {
-  content: ""; position: absolute; left: 50%; bottom: -7px; width: 12px; height: 2px;
-  background: var(--text); transform: translateX(-50%);
-}
+.brand-logo { width: 53px; height: 44px; flex: none; }
 .brand-text { display: flex; flex-direction: column; line-height: 1.1; }
 .brand-text strong { font: 700 16px/1.1 var(--font-display); }
 .brand-text span { font: 11px/1.2 var(--font-mono); color: var(--faint); letter-spacing: 0.06em; }

@@ -36,13 +36,14 @@ const MAX_LOGINS_IN_FLIGHT = 2;
 const CSRF_HEADER = 'x-tv-painel';
 const METHOD_PATTERN = /^[a-zA-Z]{1,40}$/;
 const WEB_BRIDGE = 'web-api.js';
-const PUBLIC_EXTRA_FILES = Object.freeze(['login.html', 'login.js', WEB_BRIDGE]);
+const PUBLIC_EXTRA_FILES = Object.freeze(['login.html', 'login.js', 'logo.svg', WEB_BRIDGE]);
 
 const MIME_TYPES = Object.freeze({
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.png': 'image/png',
+  '.svg': 'image/svg+xml',
 });
 
 const PAGE_CSP = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; "

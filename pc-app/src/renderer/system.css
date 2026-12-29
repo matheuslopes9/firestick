@@ -52,7 +52,6 @@ html:not([data-remote="true"]) .remote-only { display: none !important; }
 
 .login-page { min-height: 100vh; display: grid; place-items: center; padding: 24px 16px; }
 .login-card { width: min(400px, 100%); display: grid; gap: 18px; }
-.login-card .brand { justify-content: center; }
 .login-card h1 { font-size: 22px; text-align: center; }
 .login-card .lede { margin: 0 auto; text-align: center; }
 .login-form { display: grid; gap: 14px; }
@@ -162,3 +161,16 @@ body[data-kind="web"] .transport,
 body[data-kind="web"] #fit-panel,
 body[data-kind="web"]:not([data-web-streamed="true"]) #tv-control { display: none; }
 .update-download .url-item code { font-size: 12px; }
+
+/* Logo do login: símbolo à esquerda e nome à direita. */
+.login-brand { display: flex; align-items: center; justify-content: center; gap: 18px; padding: 6px 0 10px; }
+.login-logo { width: 112px; height: auto; flex: none; filter: drop-shadow(0 0 26px rgba(26, 124, 240, 0.35)); }
+.login-brand-text { display: flex; flex-direction: column; gap: 6px; }
+.login-brand-text strong { font: 700 36px/1 var(--font-display); letter-spacing: -0.035em; color: #fff; white-space: nowrap; }
+.login-brand-text span { font: 500 14px/1 var(--font-ui); letter-spacing: 0.19em; color: var(--muted); white-space: nowrap; }
+@media (max-width: 400px) {
+  .login-brand { gap: 12px; }
+  .login-logo { width: 84px; }
+  .login-brand-text strong { font-size: 28px; }
+  .login-brand-text span { font-size: 11px; }
+}

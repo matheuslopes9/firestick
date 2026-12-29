@@ -408,7 +408,7 @@ final class PaneView {
         }
     }
 
-    private static String readAsset(Context context, String name) {
+    static String readAsset(Context context, String name) {
         try (InputStream input = context.getAssets().open(name)) {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             byte[] buffer = new byte[4096];

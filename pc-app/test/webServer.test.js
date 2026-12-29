@@ -75,7 +75,7 @@ test('webIndex injects the web bridge first and allows same-origin fetch', () =>
 
 test('publicFiles lists index scripts/styles plus login files only', () => {
   assert.deepEqual([...publicFiles(INDEX)].sort(),
-    ['app.js', 'login.html', 'login.js', 'styles.css', 'ui.js', 'web-api.js']);
+    ['app.js', 'login.html', 'login.js', 'logo.svg', 'styles.css', 'ui.js', 'web-api.js']);
 });
 
 test('parseCookies reads simple cookie headers', () => {
